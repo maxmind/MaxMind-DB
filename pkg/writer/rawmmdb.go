@@ -463,6 +463,78 @@ func buildRepeatedDescriptionKeyDB() []byte {
 	})
 }
 
+// buildNonStringMapKeyDB creates an MMDB whose data record is a map with a
+// uint16 key, {1: "test"}. The spec requires map keys to be UTF-8 strings.
+// Readers should open the database and return an error when they decode the
+// record or look up a path in it.
+func buildNonStringMapKeyDB() []byte {
+	return buildDBWithRecord(func(buf []byte) int {
+		return writeNonStringKeyMap(buf, "test")
+	}, writeMetadataBlock)
+}
+
+// buildNonStringBytesMapKeyDB creates an MMDB whose data record is a map with
+// a bytes key, {<the bytes "ip">: "test"}. A reader that checks only that the
+// decoded key is a string of its language can accept a bytes key. Readers
+// should open the database and return an error when they decode the record or
+// look up a path in it.
+func buildNonStringBytesMapKeyDB() []byte {
+	return buildDBWithRecord(func(buf []byte) int {
+		pos := writeMap(buf, 1)
+		// A bytes value of 2 bytes.
+		buf[pos] = (4 << 5) | 2
+		pos++
+		pos += copy(buf[pos:], "ip")
+		return pos + writeString(buf[pos:], "test")
+	}, writeMetadataBlock)
+}
+
+// buildNonStringNestedMapKeyDB creates an MMDB whose data record is
+// {"map": {1: "test"}, "after": "test"}. The nested map has a uint16 key.
+// Readers should open the database and return an error when they decode the
+// record, and when they skip the nested map to read "after". A lookup of
+// "map" alone does not read the keys of the nested map.
+func buildNonStringNestedMapKeyDB() []byte {
+	return buildDBWithRecord(func(buf []byte) int {
+		pos := writeMap(buf, 2)
+		pos += writeString(buf[pos:], "map")
+		pos += writeNonStringKeyMap(buf[pos:], "test")
+		pos += writeString(buf[pos:], "after")
+		return pos + writeString(buf[pos:], "test")
+	}, writeMetadataBlock)
+}
+
+// buildNonStringPointerMapKeyDB creates an MMDB whose data record is a map
+// with one key, and the key is a pointer to a uint16: {<pointer to 1>:
+// "test"}. Readers should open the database and return an error when they
+// decode the record or look up a path in it.
+func buildNonStringPointerMapKeyDB() []byte {
+	return buildDBWithRecord(func(buf []byte) int {
+		// The uint16 follows the map, at this data section offset.
+		const keyOffset = 8
+
+		pos := writeMap(buf, 1)
+		pos += copy(buf[pos:], writeDataPointer(keyOffset))
+		pos += writeString(buf[pos:], "test")
+		if pos != keyOffset {
+			panic(fmt.Sprintf("the map ends at %d, not at %d", pos, keyOffset))
+		}
+		return pos + writeUint16(buf[pos:], 1)
+	}, writeMetadataBlock)
+}
+
+// buildNonStringDescriptionKeyDB creates an MMDB whose description map has a
+// uint16 key, {1: "Test"}. Readers should reject the database.
+func buildNonStringDescriptionKeyDB() []byte {
+	return buildSimpleDB(func(buf []byte, nodeCount uint32, buildEpoch uint64) int {
+		entries := metadataEntries(nodeCount, buildEpoch, 4, metadataKeysStandard)
+		replaceMetadataValue(entries, "description", func(b []byte) int {
+			return writeNonStringKeyMap(b, "Test")
+		})
+		return writeMetadataBlockWithEntries(buf, entries)
+	})
+}
+
 // buildExtendedTypeDB creates an MMDB whose data record is
 // {"ip": value, "after": "test"}. The value has a control byte of 0x00 and the
 // given extended type byte, and its size is 0. A reader that does no check
@@ -548,6 +620,13 @@ func writeRepeatedDescription(buf []byte) int {
 	pos += writeString(buf[pos:], "en")
 	pos += writeString(buf[pos:], "Other")
 	return pos
+}
+
+// writeNonStringKeyMap writes {1: value}, where the key is a uint16.
+func writeNonStringKeyMap(buf []byte, value string) int {
+	pos := writeMap(buf, 1)
+	pos += writeUint16(buf[pos:], 1)
+	return pos + writeString(buf[pos:], value)
 }
 
 // metadataEntry is one key of the metadata map and the function that writes

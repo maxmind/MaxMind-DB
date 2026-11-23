@@ -107,11 +107,16 @@ func rawBadDataFixtures() map[string][]byte {
 		"libmaxminddb-metadata-truncated-size.mmdb": []byte(
 			metadataMarker + truncatedSizeString,
 		),
-		"libmaxminddb-extended-type-0.mmdb": buildExtendedTypeDB(0),
-		"libmaxminddb-extended-type-9.mmdb": buildExtendedTypeDB(9),
-		"libmaxminddb-container-type.mmdb":  buildExtendedTypeDB(5),
-		"libmaxminddb-end-marker-type.mmdb": buildExtendedTypeDB(6),
-		"libmaxminddb-major-version-3.mmdb": buildMajorVersion3DB(),
+		"libmaxminddb-extended-type-0.mmdb":            buildExtendedTypeDB(0),
+		"libmaxminddb-extended-type-9.mmdb":            buildExtendedTypeDB(9),
+		"libmaxminddb-container-type.mmdb":             buildExtendedTypeDB(5),
+		"libmaxminddb-end-marker-type.mmdb":            buildExtendedTypeDB(6),
+		"libmaxminddb-major-version-3.mmdb":            buildMajorVersion3DB(),
+		"libmaxminddb-non-string-map-key.mmdb":         buildNonStringMapKeyDB(),
+		"libmaxminddb-non-string-bytes-map-key.mmdb":   buildNonStringBytesMapKeyDB(),
+		"libmaxminddb-non-string-nested-map-key.mmdb":  buildNonStringNestedMapKeyDB(),
+		"libmaxminddb-non-string-pointer-map-key.mmdb": buildNonStringPointerMapKeyDB(),
+		"libmaxminddb-non-string-description-key.mmdb": buildNonStringDescriptionKeyDB(),
 	}
 }
 

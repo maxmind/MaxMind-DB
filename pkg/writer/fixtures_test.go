@@ -243,18 +243,27 @@ func TestPointersToScalarsFixture(t *testing.T) {
 	}
 }
 
-// TestExtendedTypeFixturesHaveBadTypes checks that the record of each
-// extended-type fixture still has its bad value and the "after" key that
-// follows it. The byte-equality test passes after a regeneration that drops
-// either one, so it cannot catch that.
-func TestExtendedTypeFixturesHaveBadTypes(t *testing.T) {
+// TestBadRecordFixturesHaveBadRecords checks that the data record of each
+// fixture still has its bad value or bad key, and what follows it. The
+// byte-equality test passes after a regeneration that drops either one, so it
+// cannot catch that.
+func TestBadRecordFixturesHaveBadRecords(t *testing.T) {
 	// The record follows the 1-node search tree and the separator.
 	const dataStart = 6 + dataSeparatorSize
-	for name, extendedType := range map[string]byte{
-		"libmaxminddb-extended-type-0.mmdb": 0,
-		"libmaxminddb-extended-type-9.mmdb": 9,
-		"libmaxminddb-container-type.mmdb":  5,
-		"libmaxminddb-end-marker-type.mmdb": 6,
+	for name, wantRecord := range map[string]string{
+		"libmaxminddb-extended-type-0.mmdb": "\xe2\x42ip\x00\x00\x45after\x44test",
+		"libmaxminddb-extended-type-9.mmdb": "\xe2\x42ip\x00\x09\x45after\x44test",
+		"libmaxminddb-container-type.mmdb":  "\xe2\x42ip\x00\x05\x45after\x44test",
+		"libmaxminddb-end-marker-type.mmdb": "\xe2\x42ip\x00\x06\x45after\x44test",
+		// The key is the uint16 1.
+		"libmaxminddb-non-string-map-key.mmdb": "\xe1\xa2\x00\x01\x44test",
+		// The key is the bytes value "ip".
+		"libmaxminddb-non-string-bytes-map-key.mmdb": "\xe1\x82ip\x44test",
+		"libmaxminddb-non-string-nested-map-key.mmdb": "\xe2\x43map" +
+			"\xe1\xa2\x00\x01\x44test" + "\x45after\x44test",
+		// The key is a pointer to the uint16 1 after the map.
+		"libmaxminddb-non-string-pointer-map-key.mmdb": "\xe1\x20\x08\x44test" +
+			"\xa2\x00\x01",
 	} {
 		t.Run(name, func(t *testing.T) {
 			path := filepath.Join("..", "..", "bad-data", "libmaxminddb", name)
@@ -262,12 +271,11 @@ func TestExtendedTypeFixturesHaveBadTypes(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			wantRecord := append(
-				[]byte("\xe2\x42ip\x00"),
-				append([]byte{extendedType}, "\x45after\x44test"...)...,
-			)
-			if got := data[dataStart:]; !bytes.HasPrefix(got, wantRecord) {
-				t.Errorf("the record is %x, want %x", got[:len(wantRecord)], wantRecord)
+			if len(data) < dataStart+len(wantRecord) {
+				t.Fatalf("the file has %d bytes, which is too short", len(data))
+			}
+			if got := data[dataStart : dataStart+len(wantRecord)]; string(got) != wantRecord {
+				t.Errorf("the record is %x, want %x", got, wantRecord)
 			}
 
 			reader, err := maxminddb.Open(path)
@@ -295,6 +303,34 @@ func TestExtendedTypeFixturesHaveBadTypes(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestNonStringDescriptionKeyFixture checks that the description map still has
+// its uint16 key, and that maxminddb-golang does not open the database.
+func TestNonStringDescriptionKeyFixture(t *testing.T) {
+	path := filepath.Join(
+		"..", "..", "bad-data", "libmaxminddb", "libmaxminddb-non-string-description-key.mmdb",
+	)
+	data, err := os.ReadFile(filepath.Clean(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, metadata, found := bytes.CutLast(data, []byte(metadataMarker))
+	if !found {
+		t.Fatal("no metadata marker")
+	}
+	want := []byte("\x4bdescription\xe1\xa2\x00\x01\x44Test")
+	if !bytes.Contains(metadata, want) {
+		t.Errorf("the metadata has no description map %x", want)
+	}
+
+	reader, err := maxminddb.Open(path)
+	if err == nil {
+		t.Error("Open returned no error")
+		if err := reader.Close(); err != nil {
+			t.Error(err)
+		}
 	}
 }
 
