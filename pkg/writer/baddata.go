@@ -69,18 +69,19 @@ func rawBadDataFixtures() map[string][]byte {
 			dataSectionFirstRecord, dataSectionEmptyRecord, dataSeparatorSize, truncatedSizeBoolean,
 		),
 		"libmaxminddb-data-ends-at-metadata-marker.mmdb": buildDataSectionDB(
-			dataSectionFirstRecord, dataSectionEmptyRecord, dataSeparatorSize, "\x42ab",
+			dataSectionFirstRecord, dataSectionEmptyRecord, dataSeparatorSize, "\x82ab",
 		),
-		// The string claims three bytes, but only two come before the marker.
+		// The bytes value claims three bytes, but only two come before the
+		// marker.
 		"libmaxminddb-data-extends-into-metadata-marker.mmdb": buildDataSectionDB(
-			dataSectionFirstRecord, dataSectionEmptyRecord, dataSeparatorSize, "\x43ab",
+			dataSectionFirstRecord, dataSectionEmptyRecord, dataSeparatorSize, "\x83ab",
 		),
 		// Only the last marker in the file starts the metadata.
 		"libmaxminddb-data-contains-metadata-marker.mmdb": buildDataSectionDB(
 			dataSectionFirstRecord,
 			dataSectionEmptyRecord,
 			dataSeparatorSize,
-			"\x4e"+metadataMarker,
+			"\x8e"+metadataMarker,
 		),
 		// The pointer targets data section offset 17, the first metadata byte.
 		"libmaxminddb-pointer-into-metadata.mmdb": buildDataSectionDB(
@@ -88,7 +89,7 @@ func rawBadDataFixtures() map[string][]byte {
 		),
 		// The right record targets data section offset 3, the marker.
 		"libmaxminddb-record-points-at-metadata-marker.mmdb": buildDataSectionDB(
-			dataSectionEmptyRecord, dataSectionFirstRecord+3, dataSeparatorSize, "\x42ab",
+			dataSectionEmptyRecord, dataSectionFirstRecord+3, dataSeparatorSize, "\x82ab",
 		),
 		"libmaxminddb-no-data-separator.mmdb": buildDataSectionDB(
 			dataSectionEmptyRecord, dataSectionEmptyRecord, 0, "",

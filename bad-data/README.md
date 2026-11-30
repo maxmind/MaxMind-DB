@@ -36,10 +36,10 @@ These databases are valid. A reader should open them and decode their data:
   Both records are empty.
 - `libmaxminddb/libmaxminddb-data-section-1-byte.mmdb` has an empty map.
 - `libmaxminddb/libmaxminddb-data-section-2-bytes.mmdb` has a 1-byte string.
-- `libmaxminddb/libmaxminddb-data-ends-at-metadata-marker.mmdb` has a string
-  that ends where the marker starts.
-- `libmaxminddb/libmaxminddb-data-contains-metadata-marker.mmdb` has a string
-  whose content is a metadata marker. Only the last marker in the file starts
+- `libmaxminddb/libmaxminddb-data-ends-at-metadata-marker.mmdb` has a bytes
+  value that ends where the marker starts.
+- `libmaxminddb/libmaxminddb-data-contains-metadata-marker.mmdb` has a bytes
+  value whose content is a metadata marker. Only the last marker in the file starts
   the metadata.
 
 These databases open, but a lookup of `1.2.3.4` should fail when the reader
@@ -47,8 +47,8 @@ decodes the data:
 
 - `libmaxminddb/libmaxminddb-data-section-truncated-size.mmdb` has a 2-byte data
   section. Its value has a size that needs three more size bytes.
-- `libmaxminddb/libmaxminddb-data-extends-into-metadata-marker.mmdb` has a
-  string that claims one byte more than the data section holds.
+- `libmaxminddb/libmaxminddb-data-extends-into-metadata-marker.mmdb` has a bytes
+  value that claims one byte more than the data section holds.
 - `libmaxminddb/libmaxminddb-pointer-into-metadata.mmdb` has a pointer to the
   first metadata byte.
 - `libmaxminddb/libmaxminddb-boolean-size-2.mmdb` has a boolean with a size
