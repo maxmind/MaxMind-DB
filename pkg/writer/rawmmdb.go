@@ -339,26 +339,9 @@ func buildMetadataMarkerOnlyDB() []byte {
 // such records as a corrupt search tree rather than exposing them as data
 // entries with underflowed offsets.
 func buildSeparatorRecordDB(leftRecord, rightRecord uint32) []byte {
-	const nodeCount = 1
-	const buildEpoch = 1_000_000_000
-
-	buf := make([]byte, 1024)
-	pos := 0
-
-	pos += writeSearchTreeRecords(buf[pos:], leftRecord, rightRecord)
-
-	// 16-byte null separator
-	pos += dataSeparatorSize
-
-	// Data section: a simple map so a valid record (nodeCount + 16) can
-	// resolve to a real entry.
-	pos += writeMap(buf[pos:], 1)
-	pos += writeString(buf[pos:], "ip")
-	pos += writeString(buf[pos:], "test")
-
-	pos += writeMetadataBlock(buf[pos:], nodeCount, buildEpoch)
-
-	return buf[:pos]
+	// The data is the map {"ip": "test"}, so a valid record (nodeCount + 16)
+	// can resolve to a real entry.
+	return buildDataSectionDB(leftRecord, rightRecord, dataSeparatorSize, "\xe1\x42ip\x44test")
 }
 
 // buildSeparatorRecordMinLeftDB creates an MMDB whose node 0 left record
