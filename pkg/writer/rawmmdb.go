@@ -608,8 +608,9 @@ func buildNoSearchTreeDB() []byte {
 }
 
 // buildDeepSearchTreeDB creates an IPv4 MMDB with a search tree of 34 nodes.
-// Both records of each node point to the next node, so a lookup uses all 32
-// bits of the address and still ends on a search node. Readers should report
+// Both records of each node except the last point to the next node, so a
+// lookup uses all 32 bits of the address and still ends on a search node. Both
+// records of the last node are empty. Readers should report
 // a corrupt search tree and not treat the node number as a data pointer.
 func buildDeepSearchTreeDB() []byte {
 	const nodeCount = 34

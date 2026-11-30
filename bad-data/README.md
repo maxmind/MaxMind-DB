@@ -3,6 +3,10 @@ segfaults or unhandled errors on one or more MaxMind DB reader implementations.
 Implementations _should_ return an appropriate error or raise an exception on
 these databases.
 
+Some databases in this directory are valid. They test a limit that a reader
+could reject by mistake. The notes below name each valid database, so a test
+that expects an error for every file here must skip them.
+
 Databases are organized into subdirectories named after the reader
 implementation that exposed the issue (e.g., `libmaxminddb/`).
 
@@ -27,20 +31,21 @@ data section.
 
 Note: the databases below test where the data section ends. The data section
 ends where the last metadata marker starts, so a reader must not read the marker
-or the metadata as data. Each database has a search tree of one node with 24-bit
-records.
+or the metadata as data. Each database that has a search tree has one node with
+24-bit records.
 
-These databases are valid. A reader should open them and decode their data:
+These databases are valid. A reader should open them, and a lookup of `1.2.3.4`
+should give the result shown:
 
 - `libmaxminddb/libmaxminddb-data-section-empty.mmdb` has no data section bytes.
-  Both records are empty.
-- `libmaxminddb/libmaxminddb-data-section-1-byte.mmdb` has an empty map.
-- `libmaxminddb/libmaxminddb-data-section-2-bytes.mmdb` has a 1-byte string.
-- `libmaxminddb/libmaxminddb-data-ends-at-metadata-marker.mmdb` has a bytes
-  value that ends where the marker starts.
+  Both records are empty, so the lookup finds no record.
+- `libmaxminddb/libmaxminddb-data-section-1-byte.mmdb` has the empty map `{}`.
+- `libmaxminddb/libmaxminddb-data-section-2-bytes.mmdb` has the string `"a"`.
+- `libmaxminddb/libmaxminddb-data-ends-at-metadata-marker.mmdb` has the bytes
+  value `ab`, which ends where the marker starts.
 - `libmaxminddb/libmaxminddb-data-contains-metadata-marker.mmdb` has a bytes
-  value whose content is a metadata marker. Only the last marker in the file starts
-  the metadata.
+  value of 14 bytes whose content is a metadata marker (`\xab\xcd\xef` and then
+  `MaxMind.com`). Only the last marker in the file starts the metadata.
 
 These databases open, but a lookup of `1.2.3.4` should fail when the reader
 decodes the data:
@@ -55,7 +60,9 @@ decodes the data:
   of 2. The size field of a boolean holds its value, so only 0 and 1 are valid.
 
 In `libmaxminddb/libmaxminddb-record-points-at-metadata-marker.mmdb`, the right
-record points at the metadata marker. A lookup of `128.0.0.1` should fail.
+record points at the metadata marker. A lookup of `128.0.0.1` should fail with a
+corrupt search tree error. A decode error is not sufficient, because a reader
+that follows the record gets one when it decodes the marker bytes.
 
 Readers should not open these databases:
 
@@ -70,9 +77,10 @@ Readers should not open these databases:
   more size bytes.
 
 Note: `libmaxminddb/libmaxminddb-search-tree-deeper-than-address.mmdb` is an
-IPv4 database with a search tree of 34 nodes. Both records of each node point to
-the next node, so a lookup uses all 32 bits of the address and still ends on a
-search node. Each lookup should fail with a corrupt search tree error.
+IPv4 database with a search tree of 34 nodes. Both records of each node except
+the last point to the next node, so a lookup uses all 32 bits of the address and
+still ends on a search node. Both records of the last node are empty. Each
+lookup should fail with a corrupt search tree error.
 
 If you find a corrupt test-sized database that crashes a MMDB reader library,
 please feel free to add it here by creating a pull request.
