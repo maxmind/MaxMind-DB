@@ -595,9 +595,9 @@ const (
 	// dataSectionFirstRecord is the record value that points to the first
 	// byte of the data section in those databases.
 	dataSectionFirstRecord = dataSectionEmptyRecord + dataSeparatorSize
-	// truncatedSizeBoolean is an extended boolean with a size of 31. That
-	// size needs three more size bytes, which are missing.
-	truncatedSizeBoolean = "\x1f\x07"
+	// truncatedSizeString is a string with a size code of 31. That code
+	// needs three more size bytes, but only one follows.
+	truncatedSizeString = "\x5f\x00"
 )
 
 // buildDataSectionDB creates a 1-node MMDB with the given records, a

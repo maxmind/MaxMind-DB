@@ -66,7 +66,7 @@ func rawBadDataFixtures() map[string][]byte {
 			dataSectionFirstRecord, dataSectionEmptyRecord, dataSeparatorSize, "\x41a",
 		),
 		"libmaxminddb-data-section-truncated-size.mmdb": buildDataSectionDB(
-			dataSectionFirstRecord, dataSectionEmptyRecord, dataSeparatorSize, truncatedSizeBoolean,
+			dataSectionFirstRecord, dataSectionEmptyRecord, dataSeparatorSize, truncatedSizeString,
 		),
 		"libmaxminddb-data-ends-at-metadata-marker.mmdb": buildDataSectionDB(
 			dataSectionFirstRecord, dataSectionEmptyRecord, dataSeparatorSize, "\x82ab",
@@ -104,7 +104,7 @@ func rawBadDataFixtures() map[string][]byte {
 		"libmaxminddb-search-tree-deeper-than-address.mmdb": buildDeepSearchTreeDB(),
 		"libmaxminddb-no-search-tree.mmdb":                  buildNoSearchTreeDB(),
 		"libmaxminddb-metadata-truncated-size.mmdb": []byte(
-			metadataMarker + truncatedSizeBoolean,
+			metadataMarker + truncatedSizeString,
 		),
 	}
 }

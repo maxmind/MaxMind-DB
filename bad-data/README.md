@@ -46,7 +46,7 @@ These databases open, but a lookup of `1.2.3.4` should fail when the reader
 decodes the data:
 
 - `libmaxminddb/libmaxminddb-data-section-truncated-size.mmdb` has a 2-byte data
-  section. Its value has a size that needs three more size bytes.
+  section. Its string has a size that needs three more size bytes.
 - `libmaxminddb/libmaxminddb-data-extends-into-metadata-marker.mmdb` has a bytes
   value that claims one byte more than the data section holds.
 - `libmaxminddb/libmaxminddb-pointer-into-metadata.mmdb` has a pointer to the
@@ -66,7 +66,7 @@ Readers should not open these databases:
 - `libmaxminddb/libmaxminddb-no-search-tree.mmdb` has only the metadata marker
   and valid metadata.
 - `libmaxminddb/libmaxminddb-metadata-truncated-size.mmdb` has only the metadata
-  marker and a 2-byte metadata section. Its value has a size that needs three
+  marker and a 2-byte metadata section. Its string has a size that needs three
   more size bytes.
 
 Note: `libmaxminddb/libmaxminddb-search-tree-deeper-than-address.mmdb` is an
