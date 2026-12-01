@@ -662,7 +662,14 @@ func buildPointersToScalarsDB() []byte {
 	pos += copy(data[pos:], writeDataPointer(pointerTargetUint16Offset))
 	pos += writeString(data[pos:], "array")
 	pos += writeArrayHeader(data[pos:], 1)
-	copy(data[pos:], writeDataPointer(pointerTargetUint16Offset))
+	pos += copy(data[pos:], writeDataPointer(pointerTargetUint16Offset))
+	if pos > pointerTargetBooleanOffset {
+		panic(fmt.Sprintf(
+			"the map ends at %d, after the pointer target at %d",
+			pos,
+			pointerTargetBooleanOffset,
+		))
+	}
 	// A false boolean: extended type 14 with a size of 0.
 	data[pointerTargetBooleanOffset] = 0
 	data[pointerTargetBooleanOffset+1] = 14 - 7
