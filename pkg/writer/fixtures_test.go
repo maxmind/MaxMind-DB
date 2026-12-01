@@ -201,13 +201,32 @@ func TestPointersToScalarsFixture(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, pointer := range [][]byte{
-		writeDataPointer(pointerTargetBooleanOffset),
-		writeDataPointer(pointerTargetUint16Offset),
-	} {
-		if !bytes.Contains(data, pointer) {
-			t.Errorf("no pointer with the bytes %x", pointer)
-		}
+
+	// The data section starts with the map. Each value in it, and the array
+	// element, must be a pointer and not the value itself.
+	const (
+		nodeCount      = 3
+		searchTreeSize = nodeCount * 6
+		firstRecord    = nodeCount + dataSeparatorSize
+		booleanPointer = "\x21\x00"
+		uint16Pointer  = "\x21\x02"
+		booleanKey     = "\xe3\x47boolean"
+		uint16Key      = "\x46uint16"
+	)
+	wantMap := booleanKey + booleanPointer +
+		uint16Key + uint16Pointer +
+		"\x45array\x01\x04" + uint16Pointer
+	dataStart := searchTreeSize + dataSeparatorSize
+	if got := data[dataStart : dataStart+len(wantMap)]; string(got) != wantMap {
+		t.Errorf("the data section starts with %x, want %x", got, wantMap)
+	}
+
+	// The records of the third node must point at the two pointers in the map.
+	booleanRecord := firstRecord + len(booleanKey)
+	uint16Record := booleanRecord + len(booleanPointer) + len(uint16Key)
+	wantNode := []byte{0, 0, byte(booleanRecord), 0, 0, byte(uint16Record)}
+	if got := data[searchTreeSize-6 : searchTreeSize]; !bytes.Equal(got, wantNode) {
+		t.Errorf("the third node is %x, want %x", got, wantNode)
 	}
 }
 
