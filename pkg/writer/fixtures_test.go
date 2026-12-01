@@ -190,7 +190,12 @@ func TestPointersToScalarsFixture(t *testing.T) {
 			t.Errorf("%s: got %#v, want %#v", ip, got, want)
 		}
 	}
-	if reader.Lookup(netip.MustParseAddr("64.0.0.0")).Found() {
+	// Found also returns false when the lookup fails.
+	noRecord := reader.Lookup(netip.MustParseAddr("64.0.0.0"))
+	if err := noRecord.Err(); err != nil {
+		t.Errorf("64.0.0.0: %v", err)
+	}
+	if noRecord.Found() {
 		t.Error("64.0.0.0 has a record")
 	}
 	if err := reader.Close(); err != nil {
