@@ -221,6 +221,14 @@ func TestPointersToScalarsFixture(t *testing.T) {
 		t.Errorf("the data section starts with %x, want %x", got, wantMap)
 	}
 
+	// The boolean target has a size of 0, and so does the uint16 target, which
+	// is the last byte of the data section.
+	wantTargets := "\x00\x07\xa0" + metadataMarker
+	targets := data[dataStart+pointerTargetBooleanOffset:]
+	if !strings.HasPrefix(string(targets), wantTargets) {
+		t.Errorf("the pointer targets are %x, want %x", targets[:3], wantTargets[:3])
+	}
+
 	// The records of the third node must point at the two pointers in the map.
 	booleanRecord := firstRecord + len(booleanKey)
 	uint16Record := booleanRecord + len(booleanPointer) + len(uint16Key)

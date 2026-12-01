@@ -652,7 +652,7 @@ func buildPointersToScalarsDB() []byte {
 	const nodeCount = 3
 	const firstRecord = nodeCount + dataSeparatorSize
 
-	data := make([]byte, pointerTargetUint16Offset+3)
+	data := make([]byte, pointerTargetUint16Offset+1)
 	pos := writeMap(data, 3)
 	pos += writeString(data[pos:], "boolean")
 	booleanPointer := pos
@@ -666,7 +666,10 @@ func buildPointersToScalarsDB() []byte {
 	// A false boolean: extended type 14 with a size of 0.
 	data[pointerTargetBooleanOffset] = 0
 	data[pointerTargetBooleanOffset+1] = 14 - 7
-	writeUint16(data[pointerTargetUint16Offset:], 0)
+	// A uint16 of 0 with a size of 0. It is the last byte of the data section,
+	// so a reader that uses the size of the pointer for it reads a byte of the
+	// metadata marker.
+	data[pointerTargetUint16Offset] = 5 << 5
 
 	buf := make([]byte, 1024)
 	pos = writeSearchTreeRecords(buf, 1, 2)
