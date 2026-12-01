@@ -95,5 +95,10 @@ results:
 - `192.0.0.0` gives `0`. The record points at a pointer.
 - `64.0.0.0` has no record.
 
+This database is valid for lookups only. Its data section has bytes that no
+record or pointer refers to, and two records point at values inside the map. A
+check of the whole data section, such as `Verify()` in maxminddb-golang, can
+reject it.
+
 If you find a corrupt test-sized database that crashes a MMDB reader library,
 please feel free to add it here by creating a pull request.
