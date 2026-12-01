@@ -650,7 +650,6 @@ const (
 // pointer in the result.
 func buildPointersToScalarsDB() []byte {
 	const nodeCount = 3
-	const firstRecord = nodeCount + dataSeparatorSize
 
 	data := make([]byte, pointerTargetUint16Offset+1)
 	pos := writeMap(data, 3)
@@ -680,13 +679,11 @@ func buildPointersToScalarsDB() []byte {
 
 	buf := make([]byte, 1024)
 	pos = writeSearchTreeRecords(buf, 1, 2)
-	pos += writeSearchTreeRecords(buf[pos:], firstRecord, nodeCount)
+	pos += writeSearchTreeRecords(buf[pos:], dataRecordValue24(nodeCount, 0), nodeCount)
 	pos += writeSearchTreeRecords(
 		buf[pos:],
-		//nolint:gosec // the offsets are small.
-		uint32(firstRecord+booleanPointer),
-		//nolint:gosec // the offsets are small.
-		uint32(firstRecord+uint16Pointer),
+		dataRecordValue24(nodeCount, booleanPointer),
+		dataRecordValue24(nodeCount, uint16Pointer),
 	)
 	pos += dataSeparatorSize
 	pos += copy(buf[pos:], data)
