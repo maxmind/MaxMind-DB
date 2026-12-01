@@ -630,8 +630,10 @@ func buildDeepSearchTreeDB() []byte {
 const (
 	// pointerTargetBooleanOffset and pointerTargetUint16Offset are the data
 	// section offsets of the pointer targets in buildPointersToScalarsDB.
-	// They are 0x100 or more, so each pointer has a non-zero byte that is not
-	// the low byte of its value.
+	// They are 0x100 or more, so the second byte of each pointer value is not
+	// 0. A reader that stores the boolean over the pointer value keeps that
+	// byte. A reader that stores the uint16 over it replaces that byte on a
+	// little-endian host, so the uint16 target shows only a kept size.
 	pointerTargetBooleanOffset = 0x100
 	pointerTargetUint16Offset  = 0x102
 )
@@ -647,7 +649,8 @@ const (
 //
 // 64.0.0.0/2 has no record. A reader that decodes a pointer and then its
 // target into the same value must not keep the size or the bytes of the
-// pointer in the result.
+// pointer in the result. The boolean target shows kept bytes, and the uint16
+// target shows a kept size.
 func buildPointersToScalarsDB() []byte {
 	const nodeCount = 3
 

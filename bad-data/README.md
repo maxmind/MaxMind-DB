@@ -85,7 +85,9 @@ lookup should fail with a corrupt search tree error.
 Note: `libmaxminddb/libmaxminddb-pointers-to-scalars.mmdb` is a valid IPv4
 database in which pointers refer to a boolean and to a uint16. A reader that
 decodes a pointer and then its target into the same value must not keep the size
-or the bytes of the pointer in the result. A lookup should give these results:
+or the bytes of the pointer in the result. In libmaxminddb, the boolean showed
+the kept bytes and the uint16 showed the kept size. A lookup should give these
+results:
 
 - `0.0.0.0` gives the map `{"boolean": false, "uint16": 0, "array": [0]}`. Each
   value in the map and in the array is a pointer.
