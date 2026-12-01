@@ -626,3 +626,61 @@ func buildDeepSearchTreeDB() []byte {
 
 	return buf[:pos]
 }
+
+const (
+	// pointerTargetBooleanOffset and pointerTargetUint16Offset are the data
+	// section offsets of the pointer targets in buildPointersToScalarsDB.
+	// They are 0x100 or more, so each pointer has a non-zero byte that is not
+	// the low byte of its value.
+	pointerTargetBooleanOffset = 0x100
+	pointerTargetUint16Offset  = 0x102
+)
+
+// buildPointersToScalarsDB creates a valid IPv4 MMDB in which pointers refer
+// to a boolean and to a uint16. The data section starts with the map
+// {"boolean": false, "uint16": 0, "array": [0]}, and each value in it is a
+// pointer. The search tree has three nodes:
+//
+//   - 0.0.0.0/2 has the map.
+//   - 128.0.0.0/2 has the pointer to the boolean.
+//   - 192.0.0.0/2 has the pointer to the uint16.
+//
+// 64.0.0.0/2 has no record. A reader that decodes a pointer and then its
+// target into the same value must not keep the size or the bytes of the
+// pointer in the result.
+func buildPointersToScalarsDB() []byte {
+	const nodeCount = 3
+	const firstRecord = nodeCount + dataSeparatorSize
+
+	data := make([]byte, pointerTargetUint16Offset+3)
+	pos := writeMap(data, 3)
+	pos += writeString(data[pos:], "boolean")
+	booleanPointer := pos
+	pos += copy(data[pos:], writeDataPointer(pointerTargetBooleanOffset))
+	pos += writeString(data[pos:], "uint16")
+	uint16Pointer := pos
+	pos += copy(data[pos:], writeDataPointer(pointerTargetUint16Offset))
+	pos += writeString(data[pos:], "array")
+	pos += writeArrayHeader(data[pos:], 1)
+	copy(data[pos:], writeDataPointer(pointerTargetUint16Offset))
+	// A false boolean: extended type 14 with a size of 0.
+	data[pointerTargetBooleanOffset] = 0
+	data[pointerTargetBooleanOffset+1] = 14 - 7
+	writeUint16(data[pointerTargetUint16Offset:], 0)
+
+	buf := make([]byte, 1024)
+	pos = writeSearchTreeRecords(buf, 1, 2)
+	pos += writeSearchTreeRecords(buf[pos:], firstRecord, nodeCount)
+	pos += writeSearchTreeRecords(
+		buf[pos:],
+		//nolint:gosec // the offsets are small.
+		uint32(firstRecord+booleanPointer),
+		//nolint:gosec // the offsets are small.
+		uint32(firstRecord+uint16Pointer),
+	)
+	pos += dataSeparatorSize
+	pos += copy(buf[pos:], data)
+	pos += writeMetadataBlock(buf[pos:], nodeCount, 1_000_000_000)
+
+	return buf[:pos]
+}

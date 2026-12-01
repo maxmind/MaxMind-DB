@@ -5,6 +5,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -157,6 +158,55 @@ func TestDataSectionFixtureSizes(t *testing.T) {
 		}
 		if got := marker - searchTreeSize - dataSeparatorSize; got != want {
 			t.Errorf("%s: data section size = %d, want %d", name, got, want)
+		}
+	}
+}
+
+// TestPointersToScalarsFixture checks the value of each record and that each
+// value in the map is a pointer. The byte-equality test passes after a
+// regeneration that writes the values inline, so it cannot catch that.
+func TestPointersToScalarsFixture(t *testing.T) {
+	path := filepath.Join(
+		"..", "..", "bad-data", "libmaxminddb", "libmaxminddb-pointers-to-scalars.mmdb",
+	)
+	reader, err := maxminddb.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for ip, want := range map[string]any{
+		"0.0.0.0": map[string]any{
+			"boolean": false,
+			"uint16":  uint64(0),
+			"array":   []any{uint64(0)},
+		},
+		"128.0.0.0": false,
+		"192.0.0.0": uint64(0),
+	} {
+		var got any
+		if err := reader.Lookup(netip.MustParseAddr(ip)).Decode(&got); err != nil {
+			t.Errorf("%s: %v", ip, err)
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: got %#v, want %#v", ip, got, want)
+		}
+	}
+	if reader.Lookup(netip.MustParseAddr("64.0.0.0")).Found() {
+		t.Error("64.0.0.0 has a record")
+	}
+	if err := reader.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	data, err := os.ReadFile(filepath.Clean(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, pointer := range [][]byte{
+		writeDataPointer(pointerTargetBooleanOffset),
+		writeDataPointer(pointerTargetUint16Offset),
+	} {
+		if !bytes.Contains(data, pointer) {
+			t.Errorf("no pointer with the bytes %x", pointer)
 		}
 	}
 }
