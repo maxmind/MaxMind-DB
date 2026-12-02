@@ -492,8 +492,9 @@ func buildNonStringBytesMapKeyDB() []byte {
 // buildNonStringNestedMapKeyDB creates an MMDB whose data record is
 // {"map": {1: "test"}, "after": "test"}. The nested map has a uint16 key.
 // Readers should open the database and return an error when they decode the
-// record, and when they skip the nested map to read "after". A lookup of
-// "map" alone does not read the keys of the nested map.
+// record, and when they skip the nested map to read "after". A path lookup
+// that finds "map" and does not decode it does not read the keys of the nested
+// map.
 func buildNonStringNestedMapKeyDB() []byte {
 	return buildDBWithRecord(func(buf []byte) int {
 		pos := writeMap(buf, 2)
