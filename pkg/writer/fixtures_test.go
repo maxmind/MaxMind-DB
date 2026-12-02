@@ -276,9 +276,19 @@ func TestExtendedTypeFixturesHaveBadTypes(t *testing.T) {
 			}
 			defer reader.Close()
 
-			var record any
-			if err := reader.Lookup(netip.MustParseAddr("1.1.1.1")).Decode(&record); err == nil {
-				t.Error("Decode returned no error")
+			// The two addresses use the left record and the right record.
+			for _, ip := range []string{"1.1.1.1", "200.1.1.1"} {
+				result := reader.Lookup(netip.MustParseAddr(ip))
+				if err := result.Err(); err != nil {
+					t.Errorf("%s: %v", ip, err)
+				}
+				if !result.Found() {
+					t.Errorf("%s has no record", ip)
+				}
+				var record any
+				if err := result.Decode(&record); err == nil {
+					t.Errorf("%s: Decode returned no error", ip)
+				}
 			}
 		})
 	}
