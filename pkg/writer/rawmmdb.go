@@ -220,31 +220,6 @@ func buildSimpleDB(metadataWriter func([]byte, uint32, uint64) int) []byte {
 	}, metadataWriter)
 }
 
-// buildDBWithRecord creates an MMDB with one search-tree node. Both of its
-// records point to the data record that recordWriter writes.
-func buildDBWithRecord(
-	recordWriter func([]byte) int,
-	metadataWriter func([]byte, uint32, uint64) int,
-) []byte {
-	const nodeCount = 1
-	const recordValue = nodeCount + 16
-	const buildEpoch = 1_000_000_000
-
-	buf := make([]byte, 1024)
-	pos := 0
-
-	pos += writeSearchTree(buf[pos:], recordValue)
-
-	// 16-byte null separator
-	pos += dataSeparatorSize
-
-	pos += recordWriter(buf[pos:])
-
-	pos += metadataWriter(buf[pos:], nodeCount, buildEpoch)
-
-	return buf[:pos]
-}
-
 // buildOversizedArrayDB creates a complete MMDB with an array claiming
 // 1,000,000 elements but containing only 2 actual entries.
 func buildOversizedArrayDB() []byte {
@@ -505,6 +480,31 @@ func buildExtendedTypeDB(extendedType byte) []byte {
 		pos += writeString(buf[pos:], "after")
 		return pos + writeString(buf[pos:], "test")
 	}, writeMetadataBlock)
+}
+
+// buildDBWithRecord creates an MMDB with one search-tree node. Both of its
+// records point to the data record that recordWriter writes.
+func buildDBWithRecord(
+	recordWriter func([]byte) int,
+	metadataWriter func([]byte, uint32, uint64) int,
+) []byte {
+	const nodeCount = 1
+	const recordValue = nodeCount + 16
+	const buildEpoch = 1_000_000_000
+
+	buf := make([]byte, 1024)
+	pos := 0
+
+	pos += writeSearchTree(buf[pos:], recordValue)
+
+	// 16-byte null separator
+	pos += dataSeparatorSize
+
+	pos += recordWriter(buf[pos:])
+
+	pos += metadataWriter(buf[pos:], nodeCount, buildEpoch)
+
+	return buf[:pos]
 }
 
 // buildMajorVersion3DB creates an MMDB whose metadata has
