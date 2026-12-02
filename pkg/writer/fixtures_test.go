@@ -271,21 +271,30 @@ func TestExtendedTypeFixturesHaveBadTypes(t *testing.T) {
 	}
 }
 
-// TestMajorVersion3FixtureHasMajorVersion3 checks that the fixture still has
-// its major version. The byte-equality test passes after a regeneration that
-// drops it, so it cannot catch that.
+// TestMajorVersion3FixtureHasMajorVersion3 checks that the metadata still has
+// the "new" key with a value of extended type byte 9, and the major version 3
+// after it. The byte-equality test passes after a regeneration that drops
+// either one, so it cannot catch that. The test reads the bytes, because a
+// reader that checks the major version does not open this database.
 func TestMajorVersion3FixtureHasMajorVersion3(t *testing.T) {
-	// maxminddb-golang does not check the major version.
-	reader, err := maxminddb.Open(
+	data, err := os.ReadFile(
 		filepath.Join("..", "..", "bad-data", "libmaxminddb", "libmaxminddb-major-version-3.mmdb"),
 	)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer reader.Close()
+	_, metadata, found := bytes.CutLast(data, []byte(metadataMarker))
+	if !found {
+		t.Fatal("no metadata marker")
+	}
 
-	if got := reader.Metadata.BinaryFormatMajorVersion; got != 3 {
-		t.Errorf("BinaryFormatMajorVersion = %d, want 3", got)
+	_, afterNew, found := bytes.Cut(metadata, []byte("\x43new\x00\x09"))
+	if !found {
+		t.Fatal(`no "new" key with a value of extended type byte 9`)
+	}
+	version := []byte("\x5bbinary_format_major_version\xa2\x00\x03")
+	if !bytes.Contains(afterNew, version) {
+		t.Error(`no major version 3 after the "new" key`)
 	}
 }
 
