@@ -211,15 +211,6 @@ func writeMetadataBlock(buf []byte, nodeCount uint32, buildEpoch uint64) int {
 	return writeMetadataBlockWithKeyOrder(buf, nodeCount, buildEpoch, 4, metadataKeysStandard)
 }
 
-func buildSimpleDB(metadataWriter func([]byte, uint32, uint64) int) []byte {
-	return buildDBWithRecord(func(buf []byte) int {
-		// A simple map with one string entry
-		pos := writeMap(buf, 1)
-		pos += writeString(buf[pos:], "ip")
-		return pos + writeString(buf[pos:], "test")
-	}, metadataWriter)
-}
-
 // buildOversizedArrayDB creates a complete MMDB with an array claiming
 // 1,000,000 elements but containing only 2 actual entries.
 func buildOversizedArrayDB() []byte {
@@ -556,6 +547,35 @@ func buildExtendedTypeDB(extendedType byte) []byte {
 	}, writeMetadataBlock)
 }
 
+// buildMajorVersion3DB creates an MMDB whose metadata has
+// binary_format_major_version 3. Before that key, the metadata has the key
+// "new" with a value of extended type byte 9, which the version 2 format does
+// not define. Readers should report an unsupported format version, not
+// invalid data.
+func buildMajorVersion3DB() []byte {
+	return buildSimpleDB(func(buf []byte, nodeCount uint32, buildEpoch uint64) int {
+		entries := metadataEntries(nodeCount, buildEpoch, 4, metadataKeysStandard)
+		replaceMetadataValue(entries, "binary_format_major_version", func(b []byte) int {
+			return writeUint16(b, 3)
+		})
+		entries = append([]metadataEntry{{key: "new", write: func(b []byte) int {
+			b[0] = 0x00
+			b[1] = 0x09
+			return 2
+		}}}, entries...)
+		return writeMetadataBlockWithEntries(buf, entries)
+	})
+}
+
+func buildSimpleDB(metadataWriter func([]byte, uint32, uint64) int) []byte {
+	return buildDBWithRecord(func(buf []byte) int {
+		// A simple map with one string entry
+		pos := writeMap(buf, 1)
+		pos += writeString(buf[pos:], "ip")
+		return pos + writeString(buf[pos:], "test")
+	}, metadataWriter)
+}
+
 // buildDBWithRecord creates an MMDB with one search-tree node. Both of its
 // records point to the data record that recordWriter writes.
 func buildDBWithRecord(
@@ -579,26 +599,6 @@ func buildDBWithRecord(
 	pos += metadataWriter(buf[pos:], nodeCount, buildEpoch)
 
 	return buf[:pos]
-}
-
-// buildMajorVersion3DB creates an MMDB whose metadata has
-// binary_format_major_version 3. Before that key, the metadata has the key
-// "new" with a value of extended type byte 9, which the version 2 format does
-// not define. Readers should report an unsupported format version, not
-// invalid data.
-func buildMajorVersion3DB() []byte {
-	return buildSimpleDB(func(buf []byte, nodeCount uint32, buildEpoch uint64) int {
-		entries := metadataEntries(nodeCount, buildEpoch, 4, metadataKeysStandard)
-		replaceMetadataValue(entries, "binary_format_major_version", func(b []byte) int {
-			return writeUint16(b, 3)
-		})
-		entries = append([]metadataEntry{{key: "new", write: func(b []byte) int {
-			b[0] = 0x00
-			b[1] = 0x09
-			return 2
-		}}}, entries...)
-		return writeMetadataBlockWithEntries(buf, entries)
-	})
 }
 
 // replaceMetadataValue sets the value writer of the entry with the given key.
