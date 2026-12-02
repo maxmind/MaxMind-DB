@@ -243,29 +243,42 @@ func TestPointersToScalarsFixture(t *testing.T) {
 	}
 }
 
-// TestExtendedTypeFixturesHaveBadTypes checks that each extended-type fixture
-// still has its bad value. The byte-equality test passes after a regeneration
-// that drops the value, so it cannot catch that.
+// TestExtendedTypeFixturesHaveBadTypes checks that the record of each
+// extended-type fixture still has its bad value and the "after" key that
+// follows it. The byte-equality test passes after a regeneration that drops
+// either one, so it cannot catch that.
 func TestExtendedTypeFixturesHaveBadTypes(t *testing.T) {
-	for name, wantErr := range map[string]string{
-		"libmaxminddb-extended-type-0.mmdb": "unknown type: 263",
-		"libmaxminddb-extended-type-9.mmdb": "unknown type: 16",
-		"libmaxminddb-container-type.mmdb":  "unknown type: 12",
-		"libmaxminddb-end-marker-type.mmdb": "unknown type: 13",
+	// The record follows the 1-node search tree and the separator.
+	const dataStart = 6 + dataSeparatorSize
+	for name, extendedType := range map[string]byte{
+		"libmaxminddb-extended-type-0.mmdb": 0,
+		"libmaxminddb-extended-type-9.mmdb": 9,
+		"libmaxminddb-container-type.mmdb":  5,
+		"libmaxminddb-end-marker-type.mmdb": 6,
 	} {
 		t.Run(name, func(t *testing.T) {
-			reader, err := maxminddb.Open(
-				filepath.Join("..", "..", "bad-data", "libmaxminddb", name),
+			path := filepath.Join("..", "..", "bad-data", "libmaxminddb", name)
+			data, err := os.ReadFile(filepath.Clean(path))
+			if err != nil {
+				t.Fatal(err)
+			}
+			wantRecord := append(
+				[]byte("\xe2\x42ip\x00"),
+				append([]byte{extendedType}, "\x45after\x44test"...)...,
 			)
+			if got := data[dataStart:]; !bytes.HasPrefix(got, wantRecord) {
+				t.Errorf("the record is %x, want %x", got[:len(wantRecord)], wantRecord)
+			}
+
+			reader, err := maxminddb.Open(path)
 			if err != nil {
 				t.Fatal(err)
 			}
 			defer reader.Close()
 
 			var record any
-			err = reader.Lookup(netip.MustParseAddr("1.1.1.1")).Decode(&record)
-			if err == nil || !strings.Contains(err.Error(), wantErr) {
-				t.Errorf("Decode error = %v, want %q", err, wantErr)
+			if err := reader.Lookup(netip.MustParseAddr("1.1.1.1")).Decode(&record); err == nil {
+				t.Error("Decode returned no error")
 			}
 		})
 	}
