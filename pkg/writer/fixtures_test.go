@@ -274,7 +274,11 @@ func TestExtendedTypeFixturesHaveBadTypes(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer reader.Close()
+			t.Cleanup(func() {
+				if err := reader.Close(); err != nil {
+					t.Error(err)
+				}
+			})
 
 			// The two addresses use the left record and the right record.
 			for _, ip := range []string{"1.1.1.1", "200.1.1.1"} {
