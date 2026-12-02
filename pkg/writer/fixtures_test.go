@@ -243,6 +243,88 @@ func TestPointersToScalarsFixture(t *testing.T) {
 	}
 }
 
+// TestExtendedTypeFixturesHaveBadTypes checks that the record of each
+// extended-type fixture still has its bad value and the "after" key that
+// follows it. The byte-equality test passes after a regeneration that drops
+// either one, so it cannot catch that.
+func TestExtendedTypeFixturesHaveBadTypes(t *testing.T) {
+	// The record follows the 1-node search tree and the separator.
+	const dataStart = 6 + dataSeparatorSize
+	for name, extendedType := range map[string]byte{
+		"libmaxminddb-extended-type-0.mmdb": 0,
+		"libmaxminddb-extended-type-9.mmdb": 9,
+		"libmaxminddb-container-type.mmdb":  5,
+		"libmaxminddb-end-marker-type.mmdb": 6,
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join("..", "..", "bad-data", "libmaxminddb", name)
+			data, err := os.ReadFile(filepath.Clean(path))
+			if err != nil {
+				t.Fatal(err)
+			}
+			wantRecord := append(
+				[]byte("\xe2\x42ip\x00"),
+				append([]byte{extendedType}, "\x45after\x44test"...)...,
+			)
+			if got := data[dataStart:]; !bytes.HasPrefix(got, wantRecord) {
+				t.Errorf("the record is %x, want %x", got[:len(wantRecord)], wantRecord)
+			}
+
+			reader, err := maxminddb.Open(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() {
+				if err := reader.Close(); err != nil {
+					t.Error(err)
+				}
+			})
+
+			// The two addresses use the left record and the right record.
+			for _, ip := range []string{"1.1.1.1", "200.1.1.1"} {
+				result := reader.Lookup(netip.MustParseAddr(ip))
+				if err := result.Err(); err != nil {
+					t.Errorf("%s: %v", ip, err)
+				}
+				if !result.Found() {
+					t.Errorf("%s has no record", ip)
+				}
+				var record any
+				if err := result.Decode(&record); err == nil {
+					t.Errorf("%s: Decode returned no error", ip)
+				}
+			}
+		})
+	}
+}
+
+// TestMajorVersion3FixtureHasMajorVersion3 checks that the metadata still has
+// the "new" key with a value of extended type byte 9, and the major version 3
+// after it. The byte-equality test passes after a regeneration that drops
+// either one, so it cannot catch that. The test reads the bytes, because a
+// reader that checks the major version does not open this database.
+func TestMajorVersion3FixtureHasMajorVersion3(t *testing.T) {
+	data, err := os.ReadFile(
+		filepath.Join("..", "..", "bad-data", "libmaxminddb", "libmaxminddb-major-version-3.mmdb"),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, metadata, found := bytes.CutLast(data, []byte(metadataMarker))
+	if !found {
+		t.Fatal("no metadata marker")
+	}
+
+	_, afterNew, found := bytes.Cut(metadata, []byte("\x43new\x00\x09"))
+	if !found {
+		t.Fatal(`no "new" key with a value of extended type byte 9`)
+	}
+	version := []byte("\x5bbinary_format_major_version\xa2\x00\x03")
+	if !bytes.Contains(afterNew, version) {
+		t.Error(`no major version 3 after the "new" key`)
+	}
+}
+
 func TestDeepNestingFixturesExceedMaxDepth(t *testing.T) {
 	for _, name := range []string{
 		"libmaxminddb-deep-nesting.mmdb",

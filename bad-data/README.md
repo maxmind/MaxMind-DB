@@ -100,5 +100,30 @@ record or pointer refers to, and two records point at values inside the map. A
 check of the whole data section, such as `Verify()` in maxminddb-golang, can
 reject it.
 
+Note: the databases below have the data record `{"ip": value, "after": "test"}`,
+where the value has a type that the spec does not define or that it deprecates.
+Each database opens, and a lookup of any IPv4 address finds the record. Readers
+should return an error when they decode the record, and when they skip the value
+to read `after`. The spec does not expect readers to support the two deprecated
+types. A reader that does support them does not return an error for those two
+databases.
+
+- `libmaxminddb/libmaxminddb-extended-type-0.mmdb` has a value with extended
+  type byte 0. The spec uses the extended type byte only for types 8 and up. A
+  reader that adds 7 to the byte without a check reads the value as a map.
+- `libmaxminddb/libmaxminddb-extended-type-9.mmdb` has a value with extended
+  type byte 9. The spec defines no type 16.
+- `libmaxminddb/libmaxminddb-container-type.mmdb` has a value of the deprecated
+  data cache container type (12).
+- `libmaxminddb/libmaxminddb-end-marker-type.mmdb` has a value of the deprecated
+  end marker type (13).
+
+Note: `libmaxminddb/libmaxminddb-major-version-3.mmdb` has
+`binary_format_major_version` 3. Before that key, its metadata has the key `new`
+with a value of extended type byte 9, which the version 2 format does not
+define. A reader that checks the major version should report an unsupported
+version, not invalid data. To do that, it must read the major version before it
+reports the value of `new` as invalid.
+
 If you find a corrupt test-sized database that crashes a MMDB reader library,
 please feel free to add it here by creating a pull request.
