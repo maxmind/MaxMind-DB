@@ -5,6 +5,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -158,6 +159,87 @@ func TestDataSectionFixtureSizes(t *testing.T) {
 		if got := marker - searchTreeSize - dataSeparatorSize; got != want {
 			t.Errorf("%s: data section size = %d, want %d", name, got, want)
 		}
+	}
+}
+
+// TestPointersToScalarsFixture checks the value of each record and that each
+// value in the map is a pointer. The byte-equality test passes after a
+// regeneration that writes the values inline, so it cannot catch that.
+func TestPointersToScalarsFixture(t *testing.T) {
+	path := filepath.Join(
+		"..", "..", "bad-data", "libmaxminddb", "libmaxminddb-pointers-to-scalars.mmdb",
+	)
+	reader, err := maxminddb.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for ip, want := range map[string]any{
+		"0.0.0.0": map[string]any{
+			"boolean": false,
+			"uint16":  uint64(0),
+			"array":   []any{uint64(0)},
+		},
+		"128.0.0.0": false,
+		"192.0.0.0": uint64(0),
+	} {
+		var got any
+		if err := reader.Lookup(netip.MustParseAddr(ip)).Decode(&got); err != nil {
+			t.Errorf("%s: %v", ip, err)
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: got %#v, want %#v", ip, got, want)
+		}
+	}
+	// Found also returns false when the lookup fails.
+	noRecord := reader.Lookup(netip.MustParseAddr("64.0.0.0"))
+	if err := noRecord.Err(); err != nil {
+		t.Errorf("64.0.0.0: %v", err)
+	}
+	if noRecord.Found() {
+		t.Error("64.0.0.0 has a record")
+	}
+	if err := reader.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	data, err := os.ReadFile(filepath.Clean(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The data section starts with the map. Each value in it, and the array
+	// element, must be a pointer and not the value itself.
+	const (
+		nodeCount      = 3
+		searchTreeSize = nodeCount * 6
+		firstRecord    = nodeCount + dataSeparatorSize
+		booleanPointer = "\x21\x00"
+		uint16Pointer  = "\x21\x02"
+		booleanKey     = "\xe3\x47boolean"
+		uint16Key      = "\x46uint16"
+	)
+	wantMap := booleanKey + booleanPointer +
+		uint16Key + uint16Pointer +
+		"\x45array\x01\x04" + uint16Pointer
+	dataStart := searchTreeSize + dataSeparatorSize
+	if got := data[dataStart : dataStart+len(wantMap)]; string(got) != wantMap {
+		t.Errorf("the data section starts with %x, want %x", got, wantMap)
+	}
+
+	// The boolean target has a size of 0, and so does the uint16 target, which
+	// is the last byte of the data section.
+	wantTargets := "\x00\x07\xa0" + metadataMarker
+	targets := data[dataStart+pointerTargetBooleanOffset:]
+	if !strings.HasPrefix(string(targets), wantTargets) {
+		t.Errorf("the pointer targets are %x, want %x", targets[:3], wantTargets[:3])
+	}
+
+	// The records of the third node must point at the two pointers in the map.
+	booleanRecord := firstRecord + len(booleanKey)
+	uint16Record := booleanRecord + len(booleanPointer) + len(uint16Key)
+	wantNode := []byte{0, 0, byte(booleanRecord), 0, 0, byte(uint16Record)}
+	if got := data[searchTreeSize-6 : searchTreeSize]; !bytes.Equal(got, wantNode) {
+		t.Errorf("the third node is %x, want %x", got, wantNode)
 	}
 }
 

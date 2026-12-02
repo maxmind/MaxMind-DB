@@ -82,5 +82,23 @@ the last point to the next node, so a lookup uses all 32 bits of the address and
 still ends on a search node. Both records of the last node are empty. Each
 lookup should fail with a corrupt search tree error.
 
+Note: `libmaxminddb/libmaxminddb-pointers-to-scalars.mmdb` is a valid IPv4
+database in which pointers refer to a boolean and to a uint16. A reader that
+decodes a pointer and then its target into the same value must not keep the size
+or the bytes of the pointer in the result. In libmaxminddb, the boolean showed
+the kept bytes and the uint16 showed the kept size. A lookup should give these
+results:
+
+- `0.0.0.0` gives the map `{"boolean": false, "uint16": 0, "array": [0]}`. Each
+  value in the map and in the array is a pointer.
+- `128.0.0.0` gives `false`. The record points at a pointer.
+- `192.0.0.0` gives `0`. The record points at a pointer.
+- `64.0.0.0` has no record.
+
+This database is valid for lookups only. Its data section has bytes that no
+record or pointer refers to, and two records point at values inside the map. A
+check of the whole data section, such as `Verify()` in maxminddb-golang, can
+reject it.
+
 If you find a corrupt test-sized database that crashes a MMDB reader library,
 please feel free to add it here by creating a pull request.

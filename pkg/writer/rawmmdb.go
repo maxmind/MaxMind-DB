@@ -626,3 +626,71 @@ func buildDeepSearchTreeDB() []byte {
 
 	return buf[:pos]
 }
+
+const (
+	// pointerTargetBooleanOffset and pointerTargetUint16Offset are the data
+	// section offsets of the pointer targets in buildPointersToScalarsDB.
+	// They are 0x100 or more, so the second byte of each pointer value is not
+	// 0. A reader that stores the boolean over the pointer value keeps that
+	// byte. A reader that stores the uint16 over it replaces that byte on a
+	// little-endian host, so the uint16 target shows only a kept size.
+	pointerTargetBooleanOffset = 0x100
+	pointerTargetUint16Offset  = 0x102
+)
+
+// buildPointersToScalarsDB creates a valid IPv4 MMDB in which pointers refer
+// to a boolean and to a uint16. The data section starts with the map
+// {"boolean": false, "uint16": 0, "array": [0]}, and each value in it is a
+// pointer. The search tree has three nodes:
+//
+//   - 0.0.0.0/2 has the map.
+//   - 128.0.0.0/2 has the pointer to the boolean.
+//   - 192.0.0.0/2 has the pointer to the uint16.
+//
+// 64.0.0.0/2 has no record. A reader that decodes a pointer and then its
+// target into the same value must not keep the size or the bytes of the
+// pointer in the result. The boolean target shows kept bytes, and the uint16
+// target shows a kept size.
+func buildPointersToScalarsDB() []byte {
+	const nodeCount = 3
+
+	data := make([]byte, pointerTargetUint16Offset+1)
+	pos := writeMap(data, 3)
+	pos += writeString(data[pos:], "boolean")
+	booleanPointer := pos
+	pos += copy(data[pos:], writeDataPointer(pointerTargetBooleanOffset))
+	pos += writeString(data[pos:], "uint16")
+	uint16Pointer := pos
+	pos += copy(data[pos:], writeDataPointer(pointerTargetUint16Offset))
+	pos += writeString(data[pos:], "array")
+	pos += writeArrayHeader(data[pos:], 1)
+	pos += copy(data[pos:], writeDataPointer(pointerTargetUint16Offset))
+	if pos > pointerTargetBooleanOffset {
+		panic(fmt.Sprintf(
+			"the map ends at %d, after the pointer target at %d",
+			pos,
+			pointerTargetBooleanOffset,
+		))
+	}
+	// A false boolean: extended type 14 with a size of 0.
+	data[pointerTargetBooleanOffset] = 0
+	data[pointerTargetBooleanOffset+1] = 14 - 7
+	// A uint16 of 0 with a size of 0. It is the last byte of the data section,
+	// so a reader that uses the size of the pointer for it reads a byte of the
+	// metadata marker.
+	data[pointerTargetUint16Offset] = 5 << 5
+
+	buf := make([]byte, 1024)
+	pos = writeSearchTreeRecords(buf, 1, 2)
+	pos += writeSearchTreeRecords(buf[pos:], dataRecordValue24(nodeCount, 0), nodeCount)
+	pos += writeSearchTreeRecords(
+		buf[pos:],
+		dataRecordValue24(nodeCount, booleanPointer),
+		dataRecordValue24(nodeCount, uint16Pointer),
+	)
+	pos += dataSeparatorSize
+	pos += copy(buf[pos:], data)
+	pos += writeMetadataBlock(buf[pos:], nodeCount, 1_000_000_000)
+
+	return buf[:pos]
+}
