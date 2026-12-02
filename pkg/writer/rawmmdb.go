@@ -490,9 +490,11 @@ func buildRepeatedDescriptionKeyDB() []byte {
 
 // buildExtendedTypeDB creates an MMDB whose data record is
 // {"ip": value, "after": "test"}. The value has a control byte of 0x00 and the
-// given extended type byte, so its type is 7 plus that byte and its size is 0.
-// Readers should open the database and return an error when they decode the
-// record, or when they skip the value to read "after".
+// given extended type byte, and its size is 0. A reader that does no check
+// computes the type as 7 plus that byte, which is not correct for byte 0 and
+// gives no defined type for byte 9. Readers should open the database and
+// return an error when they decode the record, and when they skip the value
+// to read "after".
 func buildExtendedTypeDB(extendedType byte) []byte {
 	return buildDBWithRecord(func(buf []byte) int {
 		pos := writeMap(buf, 2)
