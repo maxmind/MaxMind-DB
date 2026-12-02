@@ -222,13 +222,16 @@ func TestPointersToScalarsFixture(t *testing.T) {
 		uint16Key + uint16Pointer +
 		"\x45array\x01\x04" + uint16Pointer
 	dataStart := searchTreeSize + dataSeparatorSize
+	// The boolean target has a size of 0, and so does the uint16 target, which
+	// is the last byte of the data section.
+	wantTargets := "\x00\x07\xa0" + metadataMarker
+	if len(data) < dataStart+pointerTargetBooleanOffset+len(wantTargets) {
+		t.Fatalf("the file has %d bytes, which is too short", len(data))
+	}
 	if got := data[dataStart : dataStart+len(wantMap)]; string(got) != wantMap {
 		t.Errorf("the data section starts with %x, want %x", got, wantMap)
 	}
 
-	// The boolean target has a size of 0, and so does the uint16 target, which
-	// is the last byte of the data section.
-	wantTargets := "\x00\x07\xa0" + metadataMarker
 	targets := data[dataStart+pointerTargetBooleanOffset:]
 	if !strings.HasPrefix(string(targets), wantTargets) {
 		t.Errorf("the pointer targets are %x, want %x", targets[:3], wantTargets[:3])
