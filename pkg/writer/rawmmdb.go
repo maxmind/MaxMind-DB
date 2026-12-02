@@ -480,12 +480,13 @@ func buildNonStringMapKeyDB() []byte {
 // look up a path in it.
 func buildNonStringBytesMapKeyDB() []byte {
 	return buildDBWithRecord(func(buf []byte) int {
+		const key = "ip"
+
 		pos := writeMap(buf, 1)
-		// A bytes value of 2 bytes.
-		buf[pos] = (4 << 5) | 2
-		pos++
-		pos += copy(buf[pos:], "ip")
-		return pos + writeString(buf[pos:], "test")
+		// writeScalar writes the control byte and a zeroed payload.
+		end := pos + writeScalar(buf[pos:], len(key), scalarTypeBytes)
+		copy(buf[end-len(key):end], key)
+		return end + writeString(buf[end:], "test")
 	}, writeMetadataBlock)
 }
 
