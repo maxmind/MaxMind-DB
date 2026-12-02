@@ -325,12 +325,16 @@ func TestNonStringDescriptionKeyFixture(t *testing.T) {
 		t.Errorf("the metadata has no description map %x", want)
 	}
 
+	// The error must be for the key. A database with another fault in its
+	// metadata also does not open.
 	reader, err := maxminddb.Open(path)
 	if err == nil {
 		t.Error("Open returned no error")
 		if err := reader.Close(); err != nil {
 			t.Error(err)
 		}
+	} else if !strings.Contains(err.Error(), "map key type") {
+		t.Errorf("Open error = %v, want an error for the map key type", err)
 	}
 }
 
