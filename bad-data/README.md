@@ -101,10 +101,12 @@ check of the whole data section, such as `Verify()` in maxminddb-golang, can
 reject it.
 
 Note: the databases below have the data record `{"ip": value, "after": "test"}`,
-where the value has a type that the spec does not allow in a database. Each
-database opens, and a lookup of any IPv4 address finds the record. Readers
+where the value has a type that the spec does not define or that it deprecates.
+Each database opens, and a lookup of any IPv4 address finds the record. Readers
 should return an error when they decode the record, and when they skip the value
-to read `after`.
+to read `after`. The spec does not expect readers to support the two deprecated
+types. A reader that does support them does not return an error for those two
+databases.
 
 - `libmaxminddb/libmaxminddb-extended-type-0.mmdb` has a value with extended
   type byte 0. The spec uses the extended type byte only for types 8 and up. A
