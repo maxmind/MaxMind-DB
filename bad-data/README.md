@@ -125,5 +125,29 @@ define. A reader that checks the major version should report an unsupported
 version, not invalid data. To do that, it must read the major version before it
 reports the value of `new` as invalid.
 
+Note: the databases below have a map with a key that is not a UTF-8 string. The
+spec requires map keys to be UTF-8 strings, so readers should return an error. A
+reader that reads such a key as a string can read the wrong data.
+
+- `libmaxminddb/libmaxminddb-non-string-map-key.mmdb` has the data record
+  `{1: "test"}`, where the key is a `uint16`.
+- `libmaxminddb/libmaxminddb-non-string-bytes-map-key.mmdb` has a data record
+  with one key, which is the `bytes` value `ip`, and the value `"test"`. A
+  reader that checks only that the decoded key is a string of its language can
+  accept this key.
+- `libmaxminddb/libmaxminddb-non-string-nested-map-key.mmdb` has the data record
+  `{"map": {1: "test"}, "after": "test"}`, where the key 1 is a `uint16`.
+- `libmaxminddb/libmaxminddb-non-string-pointer-map-key.mmdb` has a data record
+  with one key, which is a pointer to the `uint16` 1, and the value `"test"`.
+- `libmaxminddb/libmaxminddb-non-string-description-key.mmdb` has the
+  `description` map `{1: "Test"}`, where the key is a `uint16`. Readers should
+  reject the database when they open it.
+
+The first four databases open, and a lookup of any IPv4 address finds the
+record. Readers should return an error when they decode the record. They should
+also return an error for a path lookup that reads or skips the map with the bad
+key. In the nested database, a lookup of `after` skips that map. A lookup of
+`map` alone does not read its keys, so it can succeed.
+
 If you find a corrupt test-sized database that crashes a MMDB reader library,
 please feel free to add it here by creating a pull request.
