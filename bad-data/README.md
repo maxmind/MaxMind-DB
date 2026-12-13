@@ -125,9 +125,9 @@ define. A reader that checks the major version should report an unsupported
 version, not invalid data. To do that, it must read the major version before it
 reports the value of `new` as invalid.
 
-Note: the databases below have a map with a key that is not a UTF-8 string. The
-spec requires map keys to be UTF-8 strings, so readers should return an error. A
-reader that reads such a key as a string can read the wrong data.
+The databases below have a map with a non-string key. The spec requires UTF-8
+string keys. A reader that treats a key of another type as a string can read the
+wrong data.
 
 - `libmaxminddb/libmaxminddb-non-string-map-key.mmdb` has the data record
   `{1: "test"}`, where the key is a `uint16`.
@@ -144,10 +144,13 @@ reader that reads such a key as a string can read the wrong data.
   reject the database when they open it.
 
 The first four databases open, and a lookup of any IPv4 address finds the
-record. Readers should return an error when they decode the record. They should
-also return an error for a path lookup that reads or skips the map with the bad
-key. In the nested database, a lookup of `after` skips that map. A lookup of
-`map` alone does not read its keys, so it can succeed.
+record. Readers should return an error when they decode the bad key or read it
+to match a path.
+
+In the nested database, a lookup of `after` can skip the nested map and return
+`"test"`. Readers that check keys while skipping a map can return an error
+instead. A lookup of `map` can succeed if it only locates the value. Decoding
+that map should fail.
 
 If you find a corrupt test-sized database that crashes a MMDB reader library,
 please feel free to add it here by creating a pull request.
