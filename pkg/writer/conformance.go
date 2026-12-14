@@ -54,6 +54,9 @@ type lookupDatabase struct {
 	recordSizes []uint16
 	networks    []lookupNetwork
 	vectors     []LookupVector
+	// data is the data section. If it is empty, the database has
+	// conformanceData.
+	data string
 }
 
 // lookupNetwork is one network in the tree. Exactly one of record, alias and
@@ -87,6 +90,17 @@ func (w *Writer) WriteConformanceDBs(target string) error {
 	}
 
 	for name, data := range conformanceLookupFiles() {
+		if err := writeRawDB(dir, name, data); err != nil {
+			return fmt.Errorf("writing %s: %w", name, err)
+		}
+	}
+
+	dir = filepath.Join(target, ConformanceDecodeDir)
+	//nolint:gosec // not security sensitive.
+	if err := os.MkdirAll(dir, os.ModePerm); err != nil {
+		return fmt.Errorf("creating conformance directory: %w", err)
+	}
+	for name, data := range conformanceDecodeFiles() {
 		if err := writeRawDB(dir, name, data); err != nil {
 			return fmt.Errorf("writing %s: %w", name, err)
 		}
@@ -355,7 +369,11 @@ func buildLookupDB(db lookupDatabase, recordSize uint16) []byte {
 	}
 
 	buf.Write(make([]byte, dataSeparatorSize))
-	buf.WriteString(conformanceData)
+	if db.data == "" {
+		buf.WriteString(conformanceData)
+	} else {
+		buf.WriteString(db.data)
+	}
 
 	entries := metadataEntries(nodeCount, 1_000_000_000, db.ipVersion, metadataKeysStandard)
 	replaceMetadataValue(entries, "record_size", func(b []byte) int {
