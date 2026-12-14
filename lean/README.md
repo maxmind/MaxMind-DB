@@ -10,19 +10,28 @@ it. If the two differ, one of them has an error.
 
 ## What the model covers
 
-| File                     | Part of the specification                                   |
-| ------------------------ | ----------------------------------------------------------- |
-| `MaxMindDB/Lookup.lean`  | Search Lookup Algorithm, Search Tree Validity, IPv4 in IPv6 |
-| `MaxMindDB/Records.lean` | Node Layout                                                 |
-| `MaxMindDB/Codec.lean`   | Output Data Section and Data Field Format, without pointers |
-| `MaxMindDB/Bytes.lean`   | Big-endian numbers                                          |
+| File                      | Part of the specification                                   | Theorems |
+| ------------------------- | ----------------------------------------------------------- | -------- |
+| `MaxMindDB/Lookup.lean`   | Search Lookup Algorithm, Search Tree Validity, IPv4 in IPv6 | Yes      |
+| `MaxMindDB/Records.lean`  | Node Layout                                                 | Yes      |
+| `MaxMindDB/Codec.lean`    | Output Data Section and Data Field Format, without pointers | Yes      |
+| `MaxMindDB/Section.lean`  | Data fields with pointers, and the reader resource limits   | No       |
+| `MaxMindDB/Skip.lean`     | Where a field ends when a reader skips it                   | Yes      |
+| `MaxMindDB/Pointer.lean`  | Pointers                                                    | Yes      |
+| `MaxMindDB/Database.lean` | Database Metadata, the layout of the file, a whole database | No       |
+| `MaxMindDB/Bytes.lean`    | Big-endian numbers                                          | Yes      |
 
-The model does not cover pointers, the metadata rules, or the reader resource
-limits.
+`Section.lean` and `Database.lean` have definitions that run, and the comparison
+with the readers tests them. No theorem says yet that the decoder with pointers
+gives back each value that a writer stored, that the limits of `Section.lean`
+bound the work, or that the metadata rules hold.
 
-`Main.lean` is a program that runs the model on the conformance cases in
-`../conformance`. It has no proofs. It reads the files and calls the definitions
-that have the proofs.
+`Main.lean` is the program `mmdb-model`. It runs the model on the conformance
+cases in `../conformance`, and it prints the results of the model for a
+database, for the comparison with a reader. It has no proofs. It reads the files
+and calls the definitions of the model. The part that selects a value with a
+path follows what libmaxminddb does, not the specification, which has no rule
+for it.
 
 ## What the theorems say
 
@@ -42,6 +51,8 @@ the proof does not need a review.
 | `decodeNode_encodeNode`                     | For 24, 28 and 32 bit records, a reader gets back the two records that a writer stored in a node.                                                                                                    |
 | `roundtrip`                                 | For each value without pointers, the decoder gives back the value that the encoder wrote, and it uses exactly the bytes of that value.                                                               |
 | `encodeSize_injective`                      | Two different sizes never have the same encoding.                                                                                                                                                    |
+| `skip_agrees`                               | If the decoder with pointers gives a value for a field, a reader that skips the field without following pointers ends at the same offset. This holds for each section and each limit.                |
+| `readHeader_encodePointer`                  | For each offset below 2^32, a reader gets back the offset that a writer stored in a pointer.                                                                                                         |
 
 `Reaches` in `Lookup.lean` says what a path in the tree is. It does not use the
 search algorithm, so `lookup_data_iff` and `lookup_empty_iff` compare the

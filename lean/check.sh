@@ -22,3 +22,4 @@ fi
 rm audit.out
 
 lake exe mmdb-model check ../conformance/lookup/vectors.jsonl
+lake exe mmdb-model check ../conformance/decode/vectors.jsonl

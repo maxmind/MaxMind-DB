@@ -18,3 +18,5 @@ theorem depends on an axiom other than the three standard axioms of Lean.
 #print axioms MaxMindDB.encodeSize_injective
 #print axioms MaxMindDB.decodeHeader_encodeHeader
 #print axioms MaxMindDB.roundtrip
+#print axioms MaxMindDB.skip_agrees
+#print axioms MaxMindDB.readHeader_encodePointer
