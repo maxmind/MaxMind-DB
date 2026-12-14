@@ -1,0 +1,9 @@
+name = "maxminddb"
+defaultTargets = ["MaxMindDB", "mmdb-model"]
+
+[[lean_lib]]
+name = "MaxMindDB"
+
+[[lean_exe]]
+name = "mmdb-model"
+root = "Main"

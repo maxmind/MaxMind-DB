@@ -1,0 +1,26 @@
+name: Lean
+
+on:
+  push:
+  pull_request:
+
+permissions: {}
+
+jobs:
+  lean:
+    name: Check the Lean model
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Lean and build the model
+        uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1.7.1
+        with:
+          lake-package-directory: lean
+          use-github-cache: false
+
+      - name: Check the proofs and run the model on the conformance vectors
+        working-directory: lean
+        run: ./check.sh
