@@ -20,3 +20,11 @@ theorem depends on an axiom other than the three standard axioms of Lean.
 #print axioms MaxMindDB.roundtrip
 #print axioms MaxMindDB.skip_agrees
 #print axioms MaxMindDB.readHeader_encodePointer
+#print axioms MaxMindDB.decodeAt_of_represents
+#print axioms MaxMindDB.represents_of_decode
+#print axioms MaxMindDB.represents_encode
+#print axioms MaxMindDB.decodeAt_encode
+#print axioms MaxMindDB.decodeAt_pointer_to_encode
+#print axioms MaxMindDB.marker_is_last
+#print axioms MaxMindDB.later_marker_of_infix
+#print axioms MaxMindDB.findMarker_of_valid

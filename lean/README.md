@@ -10,21 +10,26 @@ it. If the two differ, one of them has an error.
 
 ## What the model covers
 
-| File                      | Part of the specification                                   | Theorems |
-| ------------------------- | ----------------------------------------------------------- | -------- |
-| `MaxMindDB/Lookup.lean`   | Search Lookup Algorithm, Search Tree Validity, IPv4 in IPv6 | Yes      |
-| `MaxMindDB/Records.lean`  | Node Layout                                                 | Yes      |
-| `MaxMindDB/Codec.lean`    | Output Data Section and Data Field Format, without pointers | Yes      |
-| `MaxMindDB/Section.lean`  | Data fields with pointers, and the reader resource limits   | No       |
-| `MaxMindDB/Skip.lean`     | Where a field ends when a reader skips it                   | Yes      |
-| `MaxMindDB/Pointer.lean`  | Pointers                                                    | Yes      |
-| `MaxMindDB/Database.lean` | Database Metadata, the layout of the file, a whole database | No       |
-| `MaxMindDB/Bytes.lean`    | Big-endian numbers                                          | Yes      |
+| File                        | Part of the specification                                   | Theorems |
+| --------------------------- | ----------------------------------------------------------- | -------- |
+| `MaxMindDB/Lookup.lean`     | Search Lookup Algorithm, Search Tree Validity, IPv4 in IPv6 | Yes      |
+| `MaxMindDB/Records.lean`    | Node Layout                                                 | Yes      |
+| `MaxMindDB/Codec.lean`      | Output Data Section and Data Field Format, without pointers | Yes      |
+| `MaxMindDB/Section.lean`    | Data fields with pointers, and the reader resource limits   | See next |
+| `MaxMindDB/Represents.lean` | What a field means, with no algorithm and no limits         | Yes      |
+| `MaxMindDB/Stored.lean`     | The bytes that a writer stores                              | Yes      |
+| `MaxMindDB/Skip.lean`       | Where a field ends when a reader skips it                   | Yes      |
+| `MaxMindDB/Pointer.lean`    | Pointers                                                    | Yes      |
+| `MaxMindDB/Marker.lean`     | The metadata marker                                         | Yes      |
+| `MaxMindDB/Database.lean`   | Database Metadata, the layout of the file, a whole database | No       |
+| `MaxMindDB/Bytes.lean`      | Big-endian numbers                                          | Yes      |
 
-`Section.lean` and `Database.lean` have definitions that run, and the comparison
-with the readers tests them. No theorem says yet that the decoder with pointers
-gives back each value that a writer stored, that the limits of `Section.lean`
-bound the work, or that the metadata rules hold.
+`Section.lean` has the reader for data fields. The theorems about it are in
+`Represents.lean`, `Stored.lean` and `Skip.lean`.
+
+`Database.lean` has definitions that run, and the comparison with the readers
+tests them. No theorem says yet that the rules for the metadata keys hold, or
+that the limits of `Section.lean` bound the work of a reader.
 
 `Main.lean` is the program `mmdb-model`. It runs the model on the conformance
 cases in `../conformance`, and it prints the results of the model for a
@@ -53,10 +58,22 @@ the proof does not need a review.
 | `encodeSize_injective`                      | Two different sizes never have the same encoding.                                                                                                                                                    |
 | `skip_agrees`                               | If the decoder with pointers gives a value for a field, a reader that skips the field without following pointers ends at the same offset. This holds for each section and each limit.                |
 | `readHeader_encodePointer`                  | For each offset below 2^32, a reader gets back the offset that a writer stored in a pointer.                                                                                                         |
+| `decodeAt_of_represents`                    | If a field has a value, the reader gives that value and the end of the field, for each limit that is large enough. The field can have pointers at each level.                                        |
+| `represents_of_decode`                      | If the reader gives a value for a field, the field has that value. The limits can make the reader stop. They never change a value.                                                                   |
+| `represents_encode`, `decodeAt_encode`      | The bytes that a writer stores for a value, without pointers, have that value. A reader gets the value back, at each place in a section.                                                             |
+| `decodeAt_pointer_to_encode`                | A reader gets a value back through a pointer to the place where a writer stored it.                                                                                                                  |
+| `marker_is_last`                            | If the metadata does not contain the marker, the marker before the metadata is the last marker in the file.                                                                                          |
+| `later_marker_of_infix`                     | If the metadata contains the marker, the file has a later marker, and a reader that takes the last marker does not find the start of the metadata.                                                   |
+| `findMarker_of_valid`                       | The search of the reader finds the start of the metadata of each file whose metadata does not contain the marker and is not larger than 128KiB.                                                      |
 
 `Reaches` in `Lookup.lean` says what a path in the tree is. It does not use the
 search algorithm, so `lookup_data_iff` and `lookup_empty_iff` compare the
 algorithm with an independent description.
+
+`Represents` in `Represents.lean` does the same for the data section. It says
+what value a field has, and it has no algorithm, no fuel and no limits.
+`decodeAt_of_represents` and `represents_of_decode` compare the reader with it
+in the two directions.
 
 A round trip does not show that the definitions agree with the specification. An
 encoder and a decoder with the same wrong constant also round-trip. Each file

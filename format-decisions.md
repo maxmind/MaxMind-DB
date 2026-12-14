@@ -236,12 +236,20 @@ Phase 1 is done:
   maxminddb-golang and libmaxminddb each give the result of each vector.
 - libmaxminddb has CBMC harnesses for the search tree code in `cbmc`.
 
-Phase 2 is done, with fewer theorems than the plan had:
+Phase 2 is done:
 
 - The Lean model has the data fields with pointers, the reader resource limits,
   the metadata rules, and a whole database. The program `mmdb-model` runs it.
-- Two new theorems: a reader that skips a field ends where the decoder ends, and
-  a reader gets back each pointer value that a writer stored.
+- New theorems:
+  - The reader gives the value of each field that the format has, with pointers,
+    and it gives no other value.
+  - The bytes that a writer stores have the value that it stored, and a reader
+    gets it back, also through a pointer.
+  - A reader that skips a field ends where the decoder ends.
+  - A reader gets back each pointer value that a writer stored.
+  - If the metadata does not contain the marker, the search of the reader finds
+    the start of the metadata. If the metadata contains the marker, the reader
+    does not find it.
 - The decode cases in `conformance` have 67 vectors. The Lean model,
   maxminddb-golang and libmaxminddb each give the result of each vector.
 - `cmd/model-diff` compares the model with a reader. With the adapter of
@@ -261,11 +269,13 @@ Work that the phases left:
   the submodule when this branch is in the main branch.
 - A maintainer must review the statements of the theorems. `lean/README.md`
   lists them in plain words. This is the third exit criterion of phase 1.
-- Theorems that the plan had for phase 2 and that do not exist:
-  - The decoder with pointers gives back each value that a writer stored. The
-    theorem `roundtrip` covers only the decoder without pointers.
-  - The metadata rules: the last marker, and metadata that does not contain the
-    marker.
+- Theorems that do not exist yet:
+  - The rules for the metadata keys: required and optional keys, unique keys,
+    and the data type of each value.
+  - The limits bound the work of a reader. This is phase 4 of the plan.
+  - A writer that stores values with pointers at each level. The theorems cover
+    a value without pointers and one pointer to such a value. The theorem about
+    the format covers pointers at each level.
 - No CI job runs `cmd/model-diff`. It needs Lean, a C compiler and libmaxminddb.
   The build systems of libmaxminddb do not build `t/model_adapter.c`.
 - No other reader runs the cases in its own tests, and no other reader has an

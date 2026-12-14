@@ -5,4 +5,7 @@ import MaxMindDB.Records
 import MaxMindDB.Section
 import MaxMindDB.Skip
 import MaxMindDB.Pointer
+import MaxMindDB.Represents
+import MaxMindDB.Stored
+import MaxMindDB.Marker
 import MaxMindDB.Database

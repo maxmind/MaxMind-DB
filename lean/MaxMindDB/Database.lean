@@ -1,4 +1,5 @@
 import MaxMindDB.Lookup
+import MaxMindDB.Marker
 import MaxMindDB.Records
 import MaxMindDB.Section
 
@@ -7,38 +8,16 @@ A whole database: "Database Metadata", the layout of the file, and the three
 operations of a reader: open the database, look up an address, and decode the
 data.
 
-The definitions in this file have no theorems yet. They use the definitions of
-the other files, which have theorems.
+The definitions in this file have no theorems of their own. They use the
+definitions of the other files, which have theorems. `findMarker`, which finds
+the metadata, is in `Marker.lean`.
 -/
 namespace MaxMindDB
-
-/-- "\xab\xcd\xefMaxMind.com" -/
-def metadataMarker : Bytes :=
-  [0xab, 0xcd, 0xef] ++ "MaxMind.com".toUTF8.toList
-
-/-- The largest size of the metadata, with the marker. -/
-def maxMetadataSize : Nat := 128 * 1024
 
 /-- The window of the bytes of `file` from `start` to `stop`. -/
 def fileWindow (file : ByteArray) (start stop : Nat) : Window := fun offset count =>
   let first := start + offset
-  if stop ≤ first then [] else (file.extract first (min stop (first + count))).toList
-
-/-- The position of the last metadata marker, if it is in the last 128KiB of
-    the file. -/
-def findMarker (file : ByteArray) : Option Nat := Id.run do
-  let size := metadataMarker.length
-  if file.size < size then
-    return none
-  let lowest := file.size - min file.size maxMetadataSize
-  let mut pos := file.size - size
-  repeat
-    if (file.extract pos (pos + size)).toList == metadataMarker then
-      return some pos
-    if pos ≤ lowest then
-      return none
-    pos := pos - 1
-  return none
+  if stop ≤ first then [] else (file.extract first (min stop (first + count))).data.toList
 
 /-- The known keys of the metadata. -/
 structure Metadata where
