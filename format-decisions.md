@@ -219,6 +219,36 @@ Test databases that do not exist yet. Each one fixes a decision for all readers.
 
 Other work:
 
-- The later phases of the plan: the Lean model, the shared conformance cases,
-  and the CBMC checks.
 - Read the Java reader for each decision.
+
+## Part 3: the state of the plan
+
+Phase 0 is done: the decisions are in the specification.
+
+Phase 1 is done on the branches `wstorey/format-decisions` of this repository
+and of libmaxminddb:
+
+- The Lean model in `lean` covers the lookup, the node layout, and the data
+  fields without pointers.
+- The lookup cases in `conformance` have 102 vectors. The Lean model,
+  maxminddb-golang and libmaxminddb each give the result of each vector.
+- libmaxminddb has CBMC harnesses for the search tree code in `cbmc`.
+
+Work that phase 1 left:
+
+- The two new workflows did not run yet: `lean.yml` here and `cbmc.yml` in
+  libmaxminddb. Check them on the first push.
+- The test data submodule of libmaxminddb does not have the conformance cases
+  yet, so `t/conformance_lookup_t.c` skips. Update the submodule when this
+  branch is in the main branch.
+- A maintainer must review the statements of the theorems. `lean/README.md`
+  lists them in plain words. This is the third exit criterion of phase 1.
+- No other reader runs the lookup cases in its own tests. The adapter for
+  maxminddb-golang is in the Go tests of this repository.
+- The lookup harnesses of CBMC use an address of 16 bits. The full 32 and 128
+  bits are work for phase 3.
+- No case has a valid data offset with the high 4 bits of a 28-bit record set.
+  Such a database has more than 16 MiB.
+
+The next step is phase 2: pointers and the metadata in the Lean model, the whole
+database in the model, and mutation tests with the model as the oracle.

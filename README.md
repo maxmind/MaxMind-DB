@@ -30,6 +30,17 @@ go run ./cmd/write-test-data \
   -bad-data /tmp/bad-out
 ```
 
+# Conformance Cases
+
+The `conformance` directory has cases that each reader can run: a database, an
+input, and the result that the spec requires. See
+[conformance/README.md](conformance/README.md).
+
+# Lean Model
+
+The `lean` directory has a model of parts of the format in Lean 4, with proofs
+that Lean checks. See [lean/README.md](lean/README.md).
+
 # Copyright and License
 
 This software is Copyright (c) 2013 - 2026 by MaxMind, Inc.
