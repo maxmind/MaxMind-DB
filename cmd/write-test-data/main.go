@@ -15,11 +15,12 @@ import (
 const moduleName = "github.com/maxmind/MaxMind-DB"
 
 func main() {
-	var defaultSource, defaultTarget, defaultBadData string
+	var defaultSource, defaultTarget, defaultBadData, defaultConformance string
 	if root, err := findRepoRoot(); err == nil {
 		defaultSource = filepath.Join(root, "source-data")
 		defaultTarget = filepath.Join(root, "test-data")
 		defaultBadData = filepath.Join(root, "bad-data", "libmaxminddb")
+		defaultConformance = filepath.Join(root, "conformance")
 	}
 
 	source := flag.String("source", defaultSource, "Source data directory")
@@ -32,6 +33,12 @@ func main() {
 		"bad-data",
 		defaultBadData,
 		"Destination directory for generated bad mmdb files",
+	)
+
+	conformance := flag.String(
+		"conformance",
+		defaultConformance,
+		"Destination directory for the generated conformance cases",
 	)
 
 	flag.Parse()
@@ -95,6 +102,13 @@ func main() {
 	if *badData != "" {
 		if err := w.WriteBadDataDBs(*badData); err != nil {
 			fmt.Printf("writing bad data test databases: %+v\n", err)
+			os.Exit(1)
+		}
+	}
+
+	if *conformance != "" {
+		if err := w.WriteConformanceDBs(*conformance); err != nil {
+			fmt.Printf("writing conformance cases: %+v\n", err)
 			os.Exit(1)
 		}
 	}
