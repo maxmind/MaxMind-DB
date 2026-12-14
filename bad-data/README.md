@@ -14,11 +14,22 @@ Note: `libmaxminddb/libmaxminddb-uint64-max-epoch.mmdb` contains a valid
 database structure with `build_epoch` set to `UINT64_MAX`. It may not produce a
 reader error but can cause overflow in time type conversions.
 
+Note: the databases below are valid. They have metadata that the spec permits
+and that a reader could reject by mistake. A reader should open them, and a
+lookup of `1.2.3.4` should give `{"ip": "test"}`:
+
+- `libmaxminddb/libmaxminddb-metadata-no-languages.mmdb` has no `languages` key.
+  The key is optional. The result must be the same as for an empty array.
+- `libmaxminddb/libmaxminddb-metadata-no-description.mmdb` has no `description`
+  key. The key is optional. The result must be the same as for an empty map.
+- `libmaxminddb/libmaxminddb-zero-epoch.mmdb` has a `build_epoch` of 0.
+
 Note: the databases below repeat a key in the metadata. The spec requires unique
 metadata keys, so readers should reject them. They do not crash a reader, but a
 reader that keeps the first value and a reader that keeps the last value see
-different metadata. The rule applies to the metadata only, not to maps in the
-data section.
+different metadata. The spec also requires unique keys in the maps of the data
+section, but there a reader is not always required to reject a repeated key. See
+the spec.
 
 - `libmaxminddb/libmaxminddb-repeated-metadata-key.mmdb` repeats the top-level
   key `database_type`.

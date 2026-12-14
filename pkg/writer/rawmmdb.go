@@ -567,6 +567,32 @@ func buildMajorVersion3DB() []byte {
 	})
 }
 
+// buildMetadataWithoutKeyDB creates a valid MMDB whose metadata map does not
+// have the given key. The key must be languages or description, which the spec
+// makes optional. Readers should open the database.
+func buildMetadataWithoutKeyDB(omit string) []byte {
+	return buildSimpleDB(func(buf []byte, nodeCount uint32, buildEpoch uint64) int {
+		keys := make([]string, 0, len(metadataKeysStandard))
+		for _, key := range metadataKeysStandard {
+			if key != omit {
+				keys = append(keys, key)
+			}
+		}
+		if len(keys) != len(metadataKeysStandard)-1 {
+			panic("no standard metadata key is " + omit)
+		}
+		return writeMetadataBlockWithKeyOrder(buf, nodeCount, buildEpoch, 4, keys)
+	})
+}
+
+// buildZeroEpochDB creates a valid MMDB with build_epoch set to 0. The spec
+// permits each value. Readers should open the database.
+func buildZeroEpochDB() []byte {
+	return buildSimpleDB(func(buf []byte, nodeCount uint32, _ uint64) int {
+		return writeMetadataBlock(buf, nodeCount, 0)
+	})
+}
+
 func buildSimpleDB(metadataWriter func([]byte, uint32, uint64) int) []byte {
 	return buildDBWithRecord(func(buf []byte) int {
 		// A simple map with one string entry

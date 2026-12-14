@@ -368,6 +368,62 @@ func TestMajorVersion3FixtureHasMajorVersion3(t *testing.T) {
 	}
 }
 
+// TestOptionalMetadataFixtures checks that each fixture for an optional
+// metadata key does not have that key, and that the zero-epoch fixture has a
+// build_epoch of 0. The byte-equality test passes after a regeneration that
+// puts the key back, so it cannot catch that.
+func TestOptionalMetadataFixtures(t *testing.T) {
+	languages := []byte("\x49languages")
+	description := []byte("\x4bdescription")
+	zeroEpoch := []byte("\x4bbuild_epoch\x08\x02\x00\x00\x00\x00\x00\x00\x00\x00")
+
+	tests := []struct {
+		name    string
+		present [][]byte
+		absent  [][]byte
+	}{
+		{
+			name:    "libmaxminddb-metadata-no-languages.mmdb",
+			present: [][]byte{description},
+			absent:  [][]byte{languages},
+		},
+		{
+			name:    "libmaxminddb-metadata-no-description.mmdb",
+			present: [][]byte{languages},
+			absent:  [][]byte{description},
+		},
+		{
+			name:    "libmaxminddb-zero-epoch.mmdb",
+			present: [][]byte{languages, description, zeroEpoch},
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			data, err := os.ReadFile(
+				filepath.Join("..", "..", "bad-data", "libmaxminddb", test.name),
+			)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, metadata, found := bytes.CutLast(data, []byte(metadataMarker))
+			if !found {
+				t.Fatal("no metadata marker")
+			}
+			for _, want := range test.present {
+				if !bytes.Contains(metadata, want) {
+					t.Errorf("the metadata does not have %q", want)
+				}
+			}
+			for _, unwanted := range test.absent {
+				if bytes.Contains(metadata, unwanted) {
+					t.Errorf("the metadata has %q", unwanted)
+				}
+			}
+		})
+	}
+}
+
 func TestDeepNestingFixturesExceedMaxDepth(t *testing.T) {
 	for _, name := range []string{
 		"libmaxminddb-deep-nesting.mmdb",
