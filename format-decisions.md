@@ -6,7 +6,8 @@ yet for the items in the second part. Remove this file when each item has an
 issue or is done.
 
 Some items below describe a reader that returns wrong data for a corrupt
-database. Think about that before this file goes to a public repository.
+database. This file is on a public branch. Think about that before it goes to
+the main branch.
 
 ## Part 1: decisions
 
@@ -51,18 +52,17 @@ Decisions for the later phases of the plan:
 
 ## Part 2: work that has no issue yet
 
-The reader facts come from a read of these local checkouts on 2026-12-14. Some
-of them were on a feature branch, so check each item against the main branch
-before you open an issue. The Java reader was not read.
+The reader facts come from the main branch of each project on 2026-12-14. Check
+each item again before you open an issue. The Java reader was not read.
 
-| Project                  | Commit    |
-| ------------------------ | --------- |
-| MaxMind-DB-Reader-python | `ee77562` |
-| MaxMind-DB-Reader-php    | `62c44d2` |
-| MaxMind-DB-Reader-ruby   | `15410a6` |
-| MaxMind-DB-Reader-dotnet | `0b6c68a` |
-| maxminddb-golang         | v2.9.1    |
-| mmdbwriter               | `188a338` |
+| Project                  | Commit              |
+| ------------------------ | ------------------- |
+| MaxMind-DB-Reader-python | `5dc85bb`           |
+| MaxMind-DB-Reader-php    | `b248107`           |
+| MaxMind-DB-Reader-ruby   | `d5dfa15`           |
+| MaxMind-DB-Reader-dotnet | `0f76b7e`           |
+| maxminddb-golang         | v2.10.0 (`7f5a8ca`) |
+| mmdbwriter               | `a0b8a96`           |
 
 Each item names the decision that it comes from. "Wrong data" marks an item in
 which a reader can return data that is not in the data section, or that differs
@@ -79,10 +79,14 @@ Done on the branch `wstorey/format-decisions` of libmaxminddb: decisions 1 and
 - The manual does not say that the library does not check UTF-8 (decision 6),
   and that `database_type`, the language names and the descriptions stop at the
   first NUL byte.
-- When this repository has the three new databases, update the test data
-  submodule and test with them: `libmaxminddb-metadata-no-languages.mmdb`,
+- Add tests with the three new databases:
+  `libmaxminddb-metadata-no-languages.mmdb`,
   `libmaxminddb-metadata-no-description.mmdb` and
-  `libmaxminddb-zero-epoch.mmdb`.
+  `libmaxminddb-zero-epoch.mmdb`. The tests on the branch make such databases in
+  a temporary file.
+- The test data submodule on the branch points at a commit of the branch
+  `wstorey/format-decisions` of this repository. Point it at a commit of the
+  main branch when that branch is merged.
 - Run the fuzz target under libFuzzer. It was built and run only with gcc and a
   file driver.
 - ENG-6000 has the two errors in the manual about lookups.
@@ -90,9 +94,9 @@ Done on the branch `wstorey/format-decisions` of libmaxminddb: decisions 1 and
 ### MaxMind-DB-Reader-python
 
 - Decision 1: it rejects a database without `languages` or `description`
-  (`maxminddb/reader.py:478-518`).
-- Decision 2: it rejects a `build_epoch` of 0 (`maxminddb/reader.py:545-547`).
-- Decision 3: it accepts a `node_count` of 0 (`maxminddb/reader.py:529-530`).
+  (`maxminddb/reader.py:484-524`).
+- Decision 2: it rejects a `build_epoch` of 0 (`maxminddb/reader.py:551-553`).
+- Decision 3: it accepts a `node_count` of 0 (`maxminddb/reader.py:535-536`).
 - Decision 11: it accepts a boolean with a size above 1
   (`maxminddb/decoder.py:128`).
 - Decision 12: it accepts an unsigned integer of up to 16 bytes for each
@@ -102,7 +106,9 @@ Done on the branch `wstorey/format-decisions` of libmaxminddb: decisions 1 and
   `:260`).
 - Decision 5 and the metadata rule: for a repeated key, the last value wins
   (`maxminddb/decoder.py:216`).
-- Decision 21: it does not check the data type of a metadata value.
+- Decision 21: it checks the Python type and the range of a metadata value, not
+  the data type in the file. For example, it accepts a `node_count` of the type
+  `uint16` (`maxminddb/reader.py:484-494`, `:506-524`).
 - The C extension opens the database with libmaxminddb. Check it again for
   decisions 1 and 2 when libmaxminddb has them.
 
@@ -122,30 +128,36 @@ Done on the branch `wstorey/format-decisions` of libmaxminddb: decisions 1 and
   unsigned type (`src/MaxMind/Db/Reader/Decoder.php:253`, `:276-280`).
 - Decision 5 and the metadata rule: for a repeated key, the last value wins
   (`src/MaxMind/Db/Reader/Decoder.php:474`).
-- Decision 3: it accepts a `node_count` of 0. Decision 21: it does not check the
-  data type of a metadata value.
+- Decision 3: it accepts a `node_count` of 0
+  (`src/MaxMind/Db/Reader/Metadata.php:124-134`).
+- Decision 21: it checks the PHP type of a metadata value, not the data type in
+  the file (`src/MaxMind/Db/Reader/Metadata.php:124-161`).
 
 ### MaxMind-DB-Reader-ruby
 
-- Decision 10, wrong data: it decodes an extended type byte of 0 as a map
-  (`lib/maxmind/db/decoder.rb:330-333`, `:357`).
-- Decision 17, wrong data: it checks a record only against the end of the file
-  (`lib/maxmind/db.rb:279`). With the item above, a record into a zero separator
-  gives an empty map.
+- Decision 17, wrong data: it checks a record only against the end of the file,
+  so a record into the separator or the metadata decodes
+  (`lib/maxmind/db.rb:279`).
 - Decision 13, wrong data: it checks a pointer target only against the end of
-  the file (`lib/maxmind/db/memory_reader.rb:35-45`).
+  the file (`lib/maxmind/db/memory_reader.rb:38-48`,
+  `lib/maxmind/db/file_reader.rb:68-88`).
 - Decision 14: it accepts a map key of each type
-  (`lib/maxmind/db/decoder.rb:203-204`).
+  (`lib/maxmind/db/decoder.rb:323-324`).
 - Decision 11: it accepts a boolean with a size above 1
-  (`lib/maxmind/db/decoder.rb:362-364`).
-- Decision 4: it rejects a bad record size only at the IPv4 start walk or at the
-  first lookup (`lib/maxmind/db.rb:273`).
+  (`lib/maxmind/db/decoder.rb:228-230`).
+- Decision 6: it does not check that a string is valid UTF-8. It gives the bytes
+  as a string with the UTF-8 encoding (`lib/maxmind/db/decoder.rb:331-339`).
+- Decision 4: for an IPv6 database, it rejects a bad record size at the IPv4
+  start walk, when it opens the database. For an IPv4 database, it rejects it
+  only at the first lookup (`lib/maxmind/db.rb:136`, `:273`).
 - Decision 21 and decision 23: it does not check the type of a metadata value,
   and it does not check that the metadata root is a map
   (`lib/maxmind/db/metadata.rb:62-72`).
 - Decision 5 and the metadata rule: for a repeated key, the last value wins
-  (`lib/maxmind/db/decoder.rb:204`).
+  (`lib/maxmind/db/decoder.rb:324`).
 - Decision 3: it accepts a `node_count` of 0.
+
+Done on the main branch: it rejects an extended type byte of 0 (decision 10).
 
 ### MaxMind-DB-Reader-dotnet
 
@@ -176,17 +188,20 @@ Done on the branch `wstorey/format-decisions` of libmaxminddb: decisions 1 and
 ### maxminddb-golang v2
 
 - Decision 7: it does not check the type of a value that it skips
-  (`data_decoder.go:744-749`).
+  (`internal/decoder/data_decoder.go:705-745`).
 - Decision 23: it searches the whole file for the marker and has no 128KiB limit
-  (`reader.go:346`).
+  (`reader.go:312`).
 - Decision 1: `Verify()` rejects a database with an empty or absent
-  `description` (`verifier.go:182-187`). The reader itself opens it.
-- Decision 3: it accepts a `node_count` of 0 at open. `Verify()` rejects it.
-- Decision 4: it rejects a bad record size only at the IPv4 start walk or at the
-  first lookup (`reader.go:395`, `:453-461`).
-- Decision 5 and the metadata rule: for a repeated key, the last value wins in
-  the reflection decoder (`reflection.go:1558`).
-- Decision 21: it does not check the data type of a metadata value.
+  `description` (`verifier.go:183-189`). The reader itself opens it.
+- Decision 3: it accepts a `node_count` of 0 at open (`reader.go:377-396`).
+  `Verify()` rejects it (`verifier.go:209`).
+- Decision 5: for a repeated key in a map of the data section, the last value
+  wins in the reflection decoder (`internal/decoder/reflection.go:1832`).
+- Decision 21: it does not check the data type of a metadata value at open.
+  `Verify()` checks it (`internal/decoder/verifier.go:45-110`).
+
+Done in v2.10.0: it rejects a bad record size at open (decision 4), and it
+rejects a repeated key in the metadata map and in the `description` map.
 
 ### mmdbwriter
 
@@ -220,6 +235,8 @@ Test databases that do not exist yet. Each one fixes a decision for all readers.
 Other work:
 
 - Read the Java reader for each decision.
+- The Go module of this repository uses maxminddb-golang v2.9.1. The conformance
+  cases also pass with v2.10.0. Update the module.
 
 ## Part 3: the state of the plan
 
@@ -281,9 +298,11 @@ Work that the phases left:
 
 - The two new workflows did not run yet: `lean.yml` here and `cbmc.yml` in
   libmaxminddb. Check them on the first push.
-- The test data submodule of libmaxminddb does not have the conformance cases
-  yet, so `t/conformance_lookup_t.c` and `t/conformance_decode_t.c` skip. Update
-  the submodule when this branch is in the main branch.
+- The test data submodule of libmaxminddb points at a commit of this branch, so
+  that `t/conformance_lookup_t.c` and `t/conformance_decode_t.c` run. Point it
+  at a commit of the main branch when this branch is merged. If the merge does
+  not keep the commits of this branch, GitHub can remove the commit, and the
+  submodule then does not update.
 - A maintainer must review the statements of the theorems. `lean/README.md`
   lists them in plain words. This is the third exit criterion of phase 1.
 - Theorems that do not exist yet:
