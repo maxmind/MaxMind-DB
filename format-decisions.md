@@ -260,6 +260,23 @@ Phase 2 is done:
 The comparison found one new difference. It is in the list for libmaxminddb
 below.
 
+Phase 3 is done. The CBMC harnesses of libmaxminddb, in `cbmc`, now check:
+
+- `decode_one()` against the "Data Field Format" section, for each section size
+  up to 4 GiB, each content and each offset. It reads only bytes of the section.
+- A lookup from the top node with each IPv4 address, and a lookup from each
+  start state with up to 128 bits of an address, against the lookup algorithm.
+  The tree has 2 nodes. The usual CI run uses 32 bits from each start state, and
+  the weekly run uses 128.
+- `find_ipv4_start_node()`, for each tree of 2 nodes.
+- `decode_one()` with `skip_map_or_array()`: where a field with its entries
+  ends. The section has 6 bytes and the depth limit is 2.
+
+Each harness fails for a bug that was put into the library for the test: 6 bugs
+for `decode_one()`, 2 for the start node, 1 for a lookup with the bits after bit
+32, and 2 for the skip function. With 2 other bugs in the depth limit of the
+skip function, its harness did not finish. `run.sh` reports that as a failure.
+
 Work that the phases left:
 
 - The two new workflows did not run yet: `lean.yml` here and `cbmc.yml` in
@@ -283,8 +300,12 @@ Work that the phases left:
   tests of this repository.
 - The decode cases have no form for a reader that gives the caller no data
   types.
-- The lookup harnesses of CBMC use an address of 16 bits. The full 32 and 128
-  bits are work for phase 3.
+- The CBMC harnesses for the search tree use a tree of 2 or 3 nodes, and the
+  skip harness uses a small section and a depth limit of 2. CBMC did not finish
+  with larger sizes. A proof for each size needs loop invariants, for example
+  with Frama-C.
+- No CBMC harness covers `MMDB_open()`, the metadata, the lookup of a path in a
+  value, or `MMDB_get_entry_data_list()`.
 - No case has a valid data offset with the high 4 bits of a 28-bit record set,
   and no case has a pointer of four bytes. Such databases are large.
 
@@ -301,4 +322,4 @@ Differences of libmaxminddb that `cmd/model-diff` knows:
   wrong key name is such a database. The specification does not require a reader
   to check a value that it does not read.
 
-The next step is phase 3: CBMC checks for the loops of libmaxminddb.
+The next step is phase 4: the resource limits of a reader.
