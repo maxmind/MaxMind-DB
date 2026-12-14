@@ -1,0 +1,224 @@
+# Format decisions and follow-up work
+
+This is a working file. It records the decisions of 2026-12-14 about the gaps in
+the specification, and it lists the work that follows from them. No issue exists
+yet for the items in the second part. Remove this file when each item has an
+issue or is done.
+
+Some items below describe a reader that returns wrong data for a corrupt
+database. Think about that before this file goes to a public repository.
+
+## Part 1: decisions
+
+The specification now has each of these decisions. The section names are those
+in `MaxMind-DB-spec.md`.
+
+| #   | Question                                                                      | Decision                                                                                                                                | Section of the specification                        |
+| --- | ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| 1   | Are `languages` and `description` required?                                   | No. A reader must open a database without them. Absent is the same as empty.                                                            | languages, description                              |
+| 2   | Is a `build_epoch` of 0 valid?                                                | Yes.                                                                                                                                    | build_epoch                                         |
+| 3   | Is a `node_count` of 0 valid?                                                 | No. An empty tree has one node. A reader should reject 0.                                                                               | node_count                                          |
+| 4   | Record sizes other than 24, 28 and 32                                         | Reserved. A reader must reject them.                                                                                                    | Node Layout                                         |
+| 5   | A repeated key in a map of the data section                                   | A writer must not write one. A reader that builds a map should reject it. A reader that returns the pairs in file order need not check. | Maps                                                |
+| 6   | A string that is not valid UTF-8                                              | A writer must write valid UTF-8. A reader that makes a Unicode string should reject it and should not replace bytes.                    | UTF-8 string                                        |
+| 7   | An unknown or deprecated type in a field that the reader skips                | The reader must reject it. It cannot know the length of the field.                                                                      | Data Field Format                                   |
+| 8   | An IPv6 address in an IPv4 database                                           | The reader must report an error. It must not search with a part of the address.                                                         | IPv4 addresses in an IPv6 tree                      |
+| 9   | The order of the bytes in a field header                                      | Control byte, then the extended type byte, then the size bytes.                                                                         | Payload Size                                        |
+| 10  | An extended type byte of 0 or above 8, and the types 12 and 13                | Invalid. A reader must reject them.                                                                                                     | Data Field Format, data cache container, end marker |
+| 11  | A boolean with a size above 1                                                 | Invalid. A reader must reject it.                                                                                                       | boolean                                             |
+| 12  | A number that is longer than its type, or a float or double of a wrong length | Invalid. A reader must reject it. Leading zero bytes inside the limit are valid.                                                        | integer formats, double, float                      |
+| 13  | The target of a pointer                                                       | It must be inside the section of the pointer and at the start of a field. A reader must reject a target outside the section.            | pointer                                             |
+| 14  | The type of a map key                                                         | A UTF-8 string, or a pointer to one. A reader must reject each other type.                                                              | Maps                                                |
+| 15  | A pointer cycle                                                               | Invalid. A reader need not detect the cycle itself. The resource limits stop the decoding.                                              | pointer                                             |
+| 16  | The bytes of the separator                                                    | A writer must write 16 NULL bytes. A reader need not check them.                                                                        | Data Section Separator                              |
+| 17  | A record that points into the separator or past the data section              | Invalid. A reader must reject the lookup.                                                                                               | Search Tree Validity                                |
+| 18  | A search tree that is deeper than the address                                 | Invalid. A reader must reject the lookup.                                                                                               | Search Tree Validity                                |
+| 19  | A record with the value 0, and cycles in the search tree                      | Invalid. This follows from decision 18. Shared subtrees are valid.                                                                      | Search Tree Validity                                |
+| 20  | An IPv4 lookup in an IPv6 tree that ends before bit 96                        | Valid. The IPv4 prefix length is the depth minus 96, or 0 if the depth is 96 or less.                                                   | IPv4 addresses in an IPv6 tree                      |
+| 21  | The data type of a metadata value                                             | A writer must use the type that the specification gives. A reader should check it.                                                      | Database Metadata                                   |
+| 22  | The marker bytes inside the metadata                                          | A writer must not write them.                                                                                                           | Database Metadata                                   |
+| 23  | Metadata above 128KiB, and a metadata root that is a pointer                  | Both invalid. A reader should reject the first and need not check the second.                                                           | Database Metadata                                   |
+| 24  | The depth count in libmaxminddb is one lower than the guidance                | No change. The guidance does not define conformance.                                                                                    | Maximum Data Structure Depth                        |
+
+Decisions for the later phases of the plan:
+
+| #   | Question                               | Decision                                 |
+| --- | -------------------------------------- | ---------------------------------------- |
+| 25  | Where the Lean project lives           | In this repository, in its own directory |
+| 26  | The second reader for the shared cases | maxminddb-golang v2                      |
+| 27  | The format of the test vectors         | JSON lines, one query per line           |
+| 28  | CBMC in CI for libmaxminddb            | A separate job                           |
+
+## Part 2: work that has no issue yet
+
+The reader facts come from a read of these local checkouts on 2026-12-14. Some
+of them were on a feature branch, so check each item against the main branch
+before you open an issue. The Java reader was not read.
+
+| Project                  | Commit    |
+| ------------------------ | --------- |
+| MaxMind-DB-Reader-python | `ee77562` |
+| MaxMind-DB-Reader-php    | `62c44d2` |
+| MaxMind-DB-Reader-ruby   | `15410a6` |
+| MaxMind-DB-Reader-dotnet | `0b6c68a` |
+| maxminddb-golang         | v2.9.1    |
+| mmdbwriter               | `188a338` |
+
+Each item names the decision that it comes from. "Wrong data" marks an item in
+which a reader can return data that is not in the data section, or that differs
+from the data that other readers return.
+
+### libmaxminddb
+
+Done on the branch `wstorey/format-decisions` of libmaxminddb: decisions 1 and
+2, and a fuzz target that calls more of the API.
+
+- When a required metadata key is absent, `MMDB_open()` returns
+  `MMDB_LOOKUP_PATH_DOES_NOT_MATCH_DATA_ERROR`. The manual says that
+  `MMDB_INVALID_METADATA_ERROR` includes missing metadata keys.
+- The manual does not say that the library does not check UTF-8 (decision 6),
+  and that `database_type`, the language names and the descriptions stop at the
+  first NUL byte.
+- When this repository has the three new databases, update the test data
+  submodule and test with them: `libmaxminddb-metadata-no-languages.mmdb`,
+  `libmaxminddb-metadata-no-description.mmdb` and
+  `libmaxminddb-zero-epoch.mmdb`.
+- Run the fuzz target under libFuzzer. It was built and run only with gcc and a
+  file driver.
+- ENG-6000 has the two errors in the manual about lookups.
+
+### MaxMind-DB-Reader-python
+
+- Decision 1: it rejects a database without `languages` or `description`
+  (`maxminddb/reader.py:478-518`).
+- Decision 2: it rejects a `build_epoch` of 0 (`maxminddb/reader.py:545-547`).
+- Decision 3: it accepts a `node_count` of 0 (`maxminddb/reader.py:529-530`).
+- Decision 11: it accepts a boolean with a size above 1
+  (`maxminddb/decoder.py:128`).
+- Decision 12: it accepts an unsigned integer of up to 16 bytes for each
+  unsigned type (`maxminddb/decoder.py:310-316`).
+- Decision 6: for invalid UTF-8 in the data section it raises
+  `UnicodeDecodeError`, not `InvalidDatabaseError` (`maxminddb/decoder.py:381`,
+  `:260`).
+- Decision 5 and the metadata rule: for a repeated key, the last value wins
+  (`maxminddb/decoder.py:216`).
+- Decision 21: it does not check the data type of a metadata value.
+- The C extension opens the database with libmaxminddb. Check it again for
+  decisions 1 and 2 when libmaxminddb has them.
+
+### MaxMind-DB-Reader-php
+
+- Decision 13, wrong data: it checks a pointer target only against the end of
+  the file, so a pointer into the metadata decodes
+  (`src/MaxMind/Db/Reader/Decoder.php:304-315`).
+- Decision 17, wrong data: it checks a record only against the end of the file,
+  so a record into the separator or the metadata decodes
+  (`src/MaxMind/Db/Reader.php:377`).
+- Decision 14: it accepts a map key of the type bytes
+  (`src/MaxMind/Db/Reader/Decoder.php:470-472`).
+- Decision 11: it accepts a boolean with a size above 1
+  (`src/MaxMind/Db/Reader/Decoder.php:378-381`).
+- Decision 12: it accepts an unsigned integer of up to 16 bytes for each
+  unsigned type (`src/MaxMind/Db/Reader/Decoder.php:253`, `:276-280`).
+- Decision 5 and the metadata rule: for a repeated key, the last value wins
+  (`src/MaxMind/Db/Reader/Decoder.php:474`).
+- Decision 3: it accepts a `node_count` of 0. Decision 21: it does not check the
+  data type of a metadata value.
+
+### MaxMind-DB-Reader-ruby
+
+- Decision 10, wrong data: it decodes an extended type byte of 0 as a map
+  (`lib/maxmind/db/decoder.rb:330-333`, `:357`).
+- Decision 17, wrong data: it checks a record only against the end of the file
+  (`lib/maxmind/db.rb:279`). With the item above, a record into a zero separator
+  gives an empty map.
+- Decision 13, wrong data: it checks a pointer target only against the end of
+  the file (`lib/maxmind/db/memory_reader.rb:35-45`).
+- Decision 14: it accepts a map key of each type
+  (`lib/maxmind/db/decoder.rb:203-204`).
+- Decision 11: it accepts a boolean with a size above 1
+  (`lib/maxmind/db/decoder.rb:362-364`).
+- Decision 4: it rejects a bad record size only at the IPv4 start walk or at the
+  first lookup (`lib/maxmind/db.rb:273`).
+- Decision 21 and decision 23: it does not check the type of a metadata value,
+  and it does not check that the metadata root is a map
+  (`lib/maxmind/db/metadata.rb:62-72`).
+- Decision 5 and the metadata rule: for a repeated key, the last value wins
+  (`lib/maxmind/db/decoder.rb:204`).
+- Decision 3: it accepts a `node_count` of 0.
+
+### MaxMind-DB-Reader-dotnet
+
+- Decision 8, wrong data: for an IPv6 address in an IPv4 database it searches
+  with the first 32 bits and returns that record, with no error
+  (`MaxMind.Db/Reader.cs:348-410`).
+- Decision 13, wrong data: it checks a pointer target only against the end of
+  the file (`MaxMind.Db/Decoder.cs:191-195`).
+- Decision 17, wrong data: it checks a record only against the end of the file
+  (`MaxMind.Db/Reader.cs:338-343`).
+- Decision 6: it replaces invalid UTF-8 bytes with U+FFFD
+  (`MaxMind.Db/MemoryMapBuffer.cs:346-348`). Two different keys can then be
+  equal.
+- Decision 12: it accepts a `uint16` or an `int32` of up to 4 bytes
+  (`MaxMind.Db/Decoder.cs:900-908`).
+- Decision 7: it does not check the type of a value that it skips
+  (`MaxMind.Db/Decoder.cs:728-730`).
+- Decision 23: it searches the whole file for the marker and has no 128KiB limit
+  (`MaxMind.Db/Reader.cs:412-427`).
+- Decision 4: it rejects a bad record size only at the IPv4 start walk or at the
+  first lookup (`MaxMind.Db/Reader.cs:155-163`, `:463`).
+- Decision 5 and the metadata rule: a repeated key gives an `ArgumentException`
+  for a dictionary target, and the last value wins for a model class
+  (`MaxMind.Db/Decoder.cs:489-512`, `:578-587`). A wrong metadata type gives a
+  `DeserializationException`. Neither is an `InvalidDatabaseException`.
+- Decision 3: it accepts a `node_count` of 0.
+
+### maxminddb-golang v2
+
+- Decision 7: it does not check the type of a value that it skips
+  (`data_decoder.go:744-749`).
+- Decision 23: it searches the whole file for the marker and has no 128KiB limit
+  (`reader.go:346`).
+- Decision 1: `Verify()` rejects a database with an empty or absent
+  `description` (`verifier.go:182-187`). The reader itself opens it.
+- Decision 3: it accepts a `node_count` of 0 at open. `Verify()` rejects it.
+- Decision 4: it rejects a bad record size only at the IPv4 start walk or at the
+  first lookup (`reader.go:395`, `:453-461`).
+- Decision 5 and the metadata rule: for a repeated key, the last value wins in
+  the reflection decoder (`reflection.go:1558`).
+- Decision 21: it does not check the data type of a metadata value.
+
+### mmdbwriter
+
+- Decision 6: it does not check that a string is valid UTF-8.
+- Decision 22: nothing stops metadata that contains the marker bytes, for
+  example in `DatabaseType` or `Description` (`tree.go:1180-1210`).
+- Decision 2: a caller cannot set a `build_epoch` of 0, because 0 selects the
+  default (`tree.go:187-189`). This is not a conformance problem.
+
+### This repository
+
+Test databases that do not exist yet. Each one fixes a decision for all readers.
+
+- Decision 3: a `node_count` of 0.
+- Decision 4: a `record_size` of 20 and of 36.
+- Decision 5: a map in the data section with a repeated key.
+- Decision 6: a string value in the data section that is not valid UTF-8. A map
+  key exists: `maxminddb-python/bad-unicode-in-map-key.mmdb`.
+- Decision 12: a `uint16` of 3 bytes, a float of 3 bytes and a double of 4
+  bytes. A `uint32` with leading zero bytes, which is valid.
+- Decision 13: a pointer in the metadata with a target after the end of the
+  file.
+- Decision 20: an IPv6 tree with a record at `::/64` exists
+  (`MaxMind-DB-no-ipv4-search-tree.mmdb`). No document states the expected
+  prefix length for readers.
+- Decision 21: a `node_count` with the type `uint16`.
+- Decision 22: metadata with the marker bytes in a bytes value.
+- Decision 23: metadata above 128KiB, and a metadata root that is a pointer to a
+  map.
+
+Other work:
+
+- The later phases of the plan: the Lean model, the shared conformance cases,
+  and the CBMC checks.
+- Read the Java reader for each decision.
