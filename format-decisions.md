@@ -223,10 +223,12 @@ Other work:
 
 ## Part 3: the state of the plan
 
+The work is on the branches `wstorey/format-decisions` of this repository and of
+libmaxminddb.
+
 Phase 0 is done: the decisions are in the specification.
 
-Phase 1 is done on the branches `wstorey/format-decisions` of this repository
-and of libmaxminddb:
+Phase 1 is done:
 
 - The Lean model in `lean` covers the lookup, the node layout, and the data
   fields without pointers.
@@ -234,21 +236,59 @@ and of libmaxminddb:
   maxminddb-golang and libmaxminddb each give the result of each vector.
 - libmaxminddb has CBMC harnesses for the search tree code in `cbmc`.
 
-Work that phase 1 left:
+Phase 2 is done, with fewer theorems than the plan had:
+
+- The Lean model has the data fields with pointers, the reader resource limits,
+  the metadata rules, and a whole database. The program `mmdb-model` runs it.
+- Two new theorems: a reader that skips a field ends where the decoder ends, and
+  a reader gets back each pointer value that a writer stored.
+- The decode cases in `conformance` have 67 vectors. The Lean model,
+  maxminddb-golang and libmaxminddb each give the result of each vector.
+- `cmd/model-diff` compares the model with a reader. With the adapter of
+  libmaxminddb, the two agree on each fixture database, on 5,000 databases that
+  mmdbwriter generated, and on 138,000 mutants. For each generated database, the
+  model also decodes the value that the writer got.
+
+The comparison found one new difference. It is in the list for libmaxminddb
+below.
+
+Work that the phases left:
 
 - The two new workflows did not run yet: `lean.yml` here and `cbmc.yml` in
   libmaxminddb. Check them on the first push.
 - The test data submodule of libmaxminddb does not have the conformance cases
-  yet, so `t/conformance_lookup_t.c` skips. Update the submodule when this
-  branch is in the main branch.
+  yet, so `t/conformance_lookup_t.c` and `t/conformance_decode_t.c` skip. Update
+  the submodule when this branch is in the main branch.
 - A maintainer must review the statements of the theorems. `lean/README.md`
   lists them in plain words. This is the third exit criterion of phase 1.
-- No other reader runs the lookup cases in its own tests. The adapter for
-  maxminddb-golang is in the Go tests of this repository.
+- Theorems that the plan had for phase 2 and that do not exist:
+  - The decoder with pointers gives back each value that a writer stored. The
+    theorem `roundtrip` covers only the decoder without pointers.
+  - The metadata rules: the last marker, and metadata that does not contain the
+    marker.
+- No CI job runs `cmd/model-diff`. It needs Lean, a C compiler and libmaxminddb.
+  The build systems of libmaxminddb do not build `t/model_adapter.c`.
+- No other reader runs the cases in its own tests, and no other reader has an
+  adapter for `cmd/model-diff`. The adapters for maxminddb-golang are in the Go
+  tests of this repository.
+- The decode cases have no form for a reader that gives the caller no data
+  types.
 - The lookup harnesses of CBMC use an address of 16 bits. The full 32 and 128
   bits are work for phase 3.
-- No case has a valid data offset with the high 4 bits of a 28-bit record set.
-  Such a database has more than 16 MiB.
+- No case has a valid data offset with the high 4 bits of a 28-bit record set,
+  and no case has a pointer of four bytes. Such databases are large.
 
-The next step is phase 2: pointers and the metadata in the Lean model, the whole
-database in the model, and mutation tests with the model as the oracle.
+Differences of libmaxminddb that `cmd/model-diff` knows:
+
+- It counts the depth of a value in another way than the text of the
+  specification (decision 24).
+- It gives the metadata strings as C strings, which end at a NUL byte.
+- It decodes only the metadata keys that it knows. It skips each other metadata
+  value and does not follow the pointers in it, as its manual says. It opens a
+  database in which such a value does not decode, and
+  `MMDB_get_metadata_as_entry_data_list()` then fails. Since `languages` and
+  `description` are optional, a database with a bad `languages` value under a
+  wrong key name is such a database. The specification does not require a reader
+  to check a value that it does not read.
+
+The next step is phase 3: CBMC checks for the loops of libmaxminddb.

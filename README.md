@@ -38,8 +38,12 @@ input, and the result that the spec requires. See
 
 # Lean Model
 
-The `lean` directory has a model of parts of the format in Lean 4, with proofs
-that Lean checks. See [lean/README.md](lean/README.md).
+The `lean` directory has a model of the format in Lean 4. Parts of it have
+proofs that Lean checks. See [lean/README.md](lean/README.md).
+
+The `model-diff` command compares the model with a reader on the test databases,
+on mutants of them, and on generated databases. See
+[conformance/README.md](conformance/README.md#comparison-of-a-reader-with-the-model).
 
 # Copyright and License
 
