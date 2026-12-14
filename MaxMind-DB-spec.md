@@ -33,6 +33,29 @@ The binary database is split into three parts:
    or a more complex map or array type made up of multiple fields.
 3. Database metadata. Information about the database itself.
 
+## Validity and Reader Requirements
+
+This specification uses these terms:
+
+- A **valid database** is a file that obeys each rule in this specification. A
+  writer must write only valid databases. Where the text says that a writer
+  "must" or "must not" do something, a file that does not obey that rule is an
+  invalid database.
+- A reader **must reject** an input where the text says so. To reject is to
+  report an error for the operation in progress, which can be opening the
+  database, a lookup, or decoding a value. The reader must not return a result
+  for that operation. These rules cover the cases in which a reader could
+  otherwise return wrong data, and the cases in which two readers could return
+  different data for one database.
+- A reader **should** do a thing where the text recommends it. A reader that
+  does not is still conformant.
+- A reader is **not required to check** some rules. A reader does one lookup at
+  a time. It cannot check a rule about the whole file on each lookup. A
+  verification tool can check these rules.
+
+For an invalid database, the result of a reader is defined only where the text
+says that a reader must reject.
+
 ## Database Metadata
 
 This portion of the database is stored at the end of the file. It is documented
@@ -46,11 +69,19 @@ allow for arbitrary binary data in the data section, some other piece of data
 could contain these values. This is why you need to find the last occurrence of
 this sequence.
 
+The metadata itself must not contain this sequence. A reader would take the
+later occurrence as the start of the metadata. A writer must check the bytes of
+the metadata that it writes, including the bytes of string and bytes values.
+
 The maximum allowable size for the metadata section, including the marker that
-starts the metadata, is 128KiB.
+starts the metadata, is 128KiB. A database with a larger metadata section is
+invalid, and a reader should reject it. A reader can search only the last 128KiB
+of the file for the marker.
 
 The metadata is stored as a separate data section containing a map data
-structure at its beginning. This structure is described later in the spec.
+structure at its beginning. This structure is described later in the spec. The
+map must start at the first byte after the marker. A writer must not put a
+pointer to the map there. A reader is not required to check this.
 
 Except where otherwise specified, each key listed is required for the database
 to be considered valid.
@@ -59,6 +90,11 @@ Each key in the metadata map must be unique. This also applies to the language
 codes in the `description` map. Readers should reject a database whose metadata
 repeats a key, because a reader that uses the first value and a reader that uses
 the last value would see different metadata.
+
+A writer must store the value of each key with the data type that this section
+gives for the key. For example, it stores `node_count` as an unsigned 32-bit
+integer even when the value fits in 16 bits. A reader should reject a database
+in which a known key has a value of another data type.
 
 Changing a key's data type or removing a key would constitute a major version
 change for this spec. Adding a key constitutes a minor version change.
@@ -70,10 +106,16 @@ The list of known keys for the current version of the format is as follows:
 This is an unsigned 32-bit integer indicating the number of nodes in the search
 tree.
 
+The value must be at least 1, because the search tree always has a top node. A
+search tree that holds no networks has one node, and both records of that node
+hold the node count. A reader should reject a `node_count` of 0.
+
 ### record_size
 
 This is an unsigned 16-bit integer. It indicates the number of bits in a record
 in the search tree. Note that each node consists of _two_ records.
+
+The value must be 24, 28, or 32. See [Node Layout](#node-layout).
 
 ### ip_version
 
@@ -95,7 +137,9 @@ An array of strings, each of which is a locale code. A given record may contain
 data items that have been localized to some or all of these locales. Records
 should not contain localized data for locales not included in this array.
 
-This is an optional key, as this may not be relevant for all types of data.
+This is an optional key, as this may not be relevant for all types of data. A
+reader must open a database that does not have this key. It must give the same
+result as for a database in which the array is empty.
 
 ### binary_format_major_version
 
@@ -110,7 +154,7 @@ database's binary format.
 ### build_epoch
 
 This is an unsigned 64-bit integer that contains the database build timestamp as
-a Unix epoch value.
+a Unix epoch value. Each value is valid, including 0.
 
 ### description
 
@@ -124,7 +168,9 @@ separated by a dash character ("-").
 Each language code must appear only once in this map.
 
 This key is optional. However, creators of databases are strongly encouraged to
-include a description in at least one language.
+include a description in at least one language. A reader must open a database
+that does not have this key. It must give the same result as for a database in
+which the map is empty.
 
 ### Calculating the Search Tree Section Size
 
@@ -133,7 +179,12 @@ follows:
 
     ( ( $record_size * 2 ) / 8 ) * $number_of_nodes
 
-The end of the search tree marks the beginning of the data section.
+The end of the search tree marks the beginning of the data section separator,
+and the data section follows the separator.
+
+The search tree and the 16 bytes of the separator must end at or before the
+start of the metadata marker. A reader must reject a database in which they do
+not.
 
 ## Binary Search Tree Section
 
@@ -162,11 +213,10 @@ relevant to the given netblock.
 
 Each node in the search tree consists of two records, each of which is a
 pointer. The record size varies by database, but inside a single database node
-records are always the same size. The record size must be a multiple of 4 (so
-that nodes are an integral number of bytes) and is at least 24 bits. All
-existing databases use record sizes of 24, 28, or 32 bits, but the format
-supports larger sizes following the same pattern. These pointers are stored in
-big-endian format (most significant byte first).
+records are always the same size. The record size must be 24, 28, or 32 bits.
+Other record sizes are reserved for future versions of the format, and a reader
+must reject a database that has one. These pointers are stored in big-endian
+format (most significant byte first).
 
 Here are the record layouts for 24, 28, and 32 bit records.
 
@@ -255,6 +305,38 @@ the file can be simplified to:
     $offset_in_file = ( $record_value - $node_count )
                       + $search_tree_size_in_bytes
 
+### Search Tree Validity
+
+A record that holds a data section value is valid only if both of these
+conditions are true:
+
+- `$data_section_offset` is less than the size of the data section.
+- `$data_section_offset` is the offset of the first byte of a data field.
+
+A reader must reject a lookup that reaches one of these records:
+
+- A record value from `$node_count + 1` through `$node_count + 15`.
+- A record whose `$data_section_offset` is not less than the size of the data
+  section.
+
+The reader must not decode the separator, the metadata, or bytes after the end
+of the file as data. A reader is not required to check that the offset is the
+first byte of a data field.
+
+A search must end at a record that holds no data or a data section value. It
+must end after at most 32 records in an IPv4 tree, and after at most 128 records
+in an IPv6 tree. If the record for the last bit of the address holds a node
+number, the database is invalid, and a reader must reject the lookup.
+
+It follows that a valid search tree has no cycles. A record never holds the
+number of a node that is on the path from the top node to that record. In
+particular, a record never holds the value 0. Different records can hold the
+same node number, so that different networks share one subtree. The aliases in
+the next section use this.
+
+A reader is not required to check the whole search tree. The rule for the last
+bit of the address ends each search.
+
 ### IPv4 addresses in an IPv6 tree
 
 When storing IPv4 addresses in an IPv6 tree, the four bytes of the IPv4 address
@@ -264,6 +346,17 @@ of the 128-bit address space, from 0 to 2\*\*32 - 1 (the `::/96` network in IPv6
 notation). In the search tree, looking up an IPv4 address requires traversing 96
 zero-bit branches from the root before reaching the 32 bits that distinguish
 individual IPv4 addresses.
+
+The search for an IPv4 address can end before it follows all 96 zero-bit
+branches. This occurs when the tree has a record for a network that is shorter
+than `::/96`, for example `::/64`. The same rules apply as for each other
+search, and that record is the result. A reader that reports the result as an
+IPv4 prefix length must report the number of records that the search read minus
+96, or 0 if the search read 96 records or fewer.
+
+An IPv4 tree has no place for an IPv6 address. If a reader is asked to look up
+an IPv6 address in a database whose `ip_version` is 4, it must report an error.
+It must not search with a part of the address.
 
 Creators of databases should decide on a strategy for handling the various
 mappings between IPv4 and IPv6.
@@ -294,7 +387,8 @@ to extract and decode the client's IPv4 address and look it up separately.
 
 There are 16 bytes of NULLs in between the search tree and the data section.
 This separator exists in order to make it possible for a verification tool to
-distinguish between the two sections.
+distinguish between the two sections. A writer must write 16 NULL bytes. A
+reader is not required to check them.
 
 This separator is not considered part of the data section itself. In other
 words, the data section starts at `$size_of_search_tree + 16` bytes in the file.
@@ -317,6 +411,17 @@ A pointer to another part of the data section's address space. The pointer will
 point to the beginning of a field. It is illegal for a pointer to point to
 another pointer.
 
+The target of a pointer must be inside the section that holds the pointer. That
+section is the data section, or the metadata section for a pointer in the
+metadata. A reader must reject a pointer whose target is outside that section,
+and a pointer that points to another pointer. A reader is not required to check
+that the target is the beginning of a field.
+
+A value must be finite. A field must not contain a pointer that leads back to
+that field, directly or through other fields. A database with such a cycle is
+invalid. A reader is not required to detect the cycle itself, because the limits
+in [Reader Resource Limits](#reader-resource-limits) stop the decoding.
+
 Because several pointers can share one target, following pointers naively can
 decode far more data than a record's size suggests. See
 [Reader Resource Limits](#reader-resource-limits).
@@ -330,10 +435,17 @@ section.
 A variable length byte sequence that contains valid utf8. If the length is zero
 then this is an empty string.
 
+A writer must write valid UTF-8. A reader that converts the bytes to a type that
+holds Unicode text should reject bytes that are not valid UTF-8. It should not
+replace the invalid bytes, because two different map keys could then become
+equal. A reader that gives the bytes to its caller without conversion is not
+required to check them.
+
 ### double - 3
 
 This is stored as an IEEE-754 double (binary64) in big-endian format. The length
-of a double is always 8 bytes.
+of a double is always 8 bytes. A reader must reject a double with another
+length.
 
 ### bytes - 4
 
@@ -355,6 +467,12 @@ integer may use from 0-4 bytes. The number of bytes used is determined by the
 length specifier in the control byte. See below for details.
 
 A length of zero always indicates the number 0.
+
+The length of a field must not be more than the byte length of its type: 2 for a
+16-bit integer, 4 for a 32-bit integer, 8 for a 64-bit integer, and 16 for a
+128-bit integer. A reader must reject a longer field. A field can have leading
+zero bytes inside that length, and a reader must accept them. A writer should
+use the shortest length that holds the value.
 
 When storing a signed integer, fields shorter than the maximum byte length are
 always positive. When the field is the maximum length, e.g., 4 bytes for 32-bit
@@ -393,8 +511,8 @@ field's payload.
 
 ### data cache container - 12 (deprecated)
 
-This type is deprecated. It has never been used in any known database and
-readers are not expected to support it.
+This type is deprecated. It has never been used in any known database. A writer
+must not write it, and a reader must reject it.
 
 It was originally intended to mark a container of repeated data that a database
 dumper tool could skip. In practice, data deduplication is handled by pointers,
@@ -402,8 +520,8 @@ making this type unnecessary.
 
 ### end marker - 13 (deprecated)
 
-This type is deprecated. It has never been used in any known database and
-readers are not expected to support it.
+This type is deprecated. It has never been used in any known database. A writer
+must not write it, and a reader must reject it.
 
 It was originally intended to mark the end of the data section for stream-based
 deserialization. In practice, readers determine section boundaries from the
@@ -414,12 +532,13 @@ This data type is not followed by a payload, and its size is always zero.
 ### boolean - 14
 
 A true or false value. The length information for a boolean type will always be
-0 or 1, indicating the value. There is no payload for this field.
+0 or 1, indicating the value. There is no payload for this field. A reader must
+reject a boolean with a length greater than 1.
 
 ### float - 15
 
 This is stored as an IEEE-754 float (binary32) in big-endian format. The length
-of a float is always 4 bytes.
+of a float is always 4 bytes. A reader must reject a float with another length.
 
 This type is provided primarily for completeness. Because of the way floating
 point numbers are stored, this type can easily lose precision when serialized
@@ -453,6 +572,15 @@ tell us the type:
     000XXXXX 00000100 array
     000XXXXX 00000110 end marker (deprecated)
 
+For an extended type, the second byte must be from 1 through 8. These are the
+types 8 through 15. The values 0 and 9 through 255 have no meaning in this
+version of the format. A reader must reject a field with one of these values,
+and a field with a deprecated type.
+
+This also applies when a reader skips a field to get to a later field. A reader
+cannot skip a field of an unknown type, because it does not know if the size of
+that field is a number of bytes or a number of entries.
+
 #### Payload Size
 
 The next five bits in the control byte tell you how long the data field's
@@ -479,6 +607,10 @@ unsigned integer)_.
 If the value is 31, then the size is 65,821 + _the next three bytes (as a single
 unsigned integer)_.
 
+For a field with an extended type, the type byte comes first, immediately after
+the control byte. The "next" bytes for the size are the bytes after the type
+byte.
+
 Some examples:
 
     01011101 00110011 UTF-8 string - 80 bytes long
@@ -499,6 +631,12 @@ The last five bits of the control byte equal 31. We treat the next three bytes
 as a single unsigned integer. The next three bytes equal 3,355,443, so the total
 size is (65,821 + 3,355,443) = 3,421,264.
 
+    00011101 00000100 00000001 array - 30 values
+
+This field has an extended type. The last five bits of the control byte
+equal 29. The second byte is the type, 4 + 7 = 11, an array. The third byte is
+the size byte. It is 1, so the array has (29 + 1) = 30 values.
+
 This means that the maximum payload size for a single field is 16,843,036 bytes.
 
 The binary number types always have a known size, but for consistency's sake,
@@ -516,6 +654,17 @@ pair, etc.
 
 The keys are **always** UTF-8 strings. The values may be any data type,
 including maps or pointers.
+
+A key is stored as a UTF-8 string field, or as a pointer to a UTF-8 string
+field. A reader must reject a key of each other type. This includes a pointer to
+a field that is not a UTF-8 string.
+
+Each key in a map must be unique. A writer must not write a map that repeats a
+key. A reader that builds a map or a dictionary from the pairs should reject a
+repeated key, because a reader that keeps the first value and a reader that
+keeps the last value would return different data. A reader that gives the pairs
+to its caller in file order is not required to check for a repeated key. The
+metadata map has its own rule. See [Database Metadata](#database-metadata).
 
 Once we know the number of pairs, we can look at each pair in turn to determine
 the size of the key and the key name, as well as the value's type and payload.
