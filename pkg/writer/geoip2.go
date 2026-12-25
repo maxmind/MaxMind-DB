@@ -17,6 +17,7 @@ func (w *Writer) WriteGeoIP2TestDB() error {
 	// This is a map from database type to input file name.
 	dbTypes := map[string]string{
 		"GeoIP-Anonymous-Plus":     "GeoIP-Anonymous-Plus-Test.json",
+		"GeoIP-Postals":            "GeoIP-Postals-Test.json",
 		"GeoIP-Regions":            "GeoIP-Regions-Test.json",
 		"GeoIP-Residential-Proxy":  "GeoIP-Residential-Proxy-Test.json",
 		"GeoIP2-Anonymous-IP":      "GeoIP2-Anonymous-IP-Test.json",
@@ -51,9 +52,15 @@ func (w *Writer) WriteGeoIP2TestDB() error {
 		}
 
 		buildEpoch := int64(0)
-		if dbType == "GeoIP-Residential-Proxy" {
+		switch dbType {
+		case "GeoIP-Postals":
+			// 2026-12-25 00:00:00 UTC
+			buildEpoch = 1798156800
+		case "GeoIP-Residential-Proxy":
 			// 2026-05-15 13:20:00 UTC
 			buildEpoch = 1778851200
+		default:
+			// mmdbwriter uses the current time when the epoch is 0.
 		}
 
 		dbWriter, err := mmdbwriter.New(

@@ -31,6 +31,7 @@ func TestFixedEpochFixturesMatchCommitted(t *testing.T) {
 	}
 
 	for name, committed := range map[string]string{
+		"GeoIP-Postals-Test.mmdb":              "test-data",
 		"GeoIP-Residential-Proxy-Test.mmdb":    "test-data",
 		"libmaxminddb-deep-nesting.mmdb":       "bad-data/libmaxminddb",
 		"libmaxminddb-deep-array-nesting.mmdb": "bad-data/libmaxminddb",
