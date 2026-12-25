@@ -36,16 +36,8 @@ func TestFixedEpochFixturesMatchCommitted(t *testing.T) {
 		"libmaxminddb-deep-nesting.mmdb":       "bad-data/libmaxminddb",
 		"libmaxminddb-deep-array-nesting.mmdb": "bad-data/libmaxminddb",
 	} {
-		//nolint:gosec // name comes from the fixed cases map, not user input.
-		got, err := os.ReadFile(filepath.Join(dir, name))
-		if err != nil {
-			t.Fatal(err)
-		}
-		//nolint:gosec // name comes from the fixed cases map, not user input.
-		want, err := os.ReadFile(filepath.Join("..", "..", committed, name))
-		if err != nil {
-			t.Fatal(err)
-		}
+		got := readFixture(t, dir, name)
+		want := readFixture(t, "..", "..", committed, name)
 		if !bytes.Equal(got, want) {
 			t.Errorf("%s differs from the committed file; regenerate with write-test-data", name)
 		}
@@ -54,15 +46,21 @@ func TestFixedEpochFixturesMatchCommitted(t *testing.T) {
 
 func TestRawBadDataFixturesMatchCommitted(t *testing.T) {
 	for name, got := range rawBadDataFixtures() {
-		//nolint:gosec // name comes from the fixed fixtures map, not user input.
-		want, err := os.ReadFile(filepath.Join("..", "..", "bad-data", "libmaxminddb", name))
-		if err != nil {
-			t.Fatal(err)
-		}
+		want := readFixture(t, "..", "..", "bad-data", "libmaxminddb", name)
 		if !bytes.Equal(got, want) {
 			t.Errorf("%s differs from the committed file; regenerate with write-test-data", name)
 		}
 	}
+}
+
+func readFixture(t *testing.T, path ...string) []byte {
+	t.Helper()
+	//nolint:gosec // The paths come from the fixture lists.
+	data, err := os.ReadFile(filepath.Join(path...))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
 }
 
 // TestRepeatedKeyFixturesRepeatKeys checks that each repeated-key fixture
