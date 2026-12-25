@@ -13,25 +13,40 @@ import (
 	"github.com/oschwald/maxminddb-golang/v2/mmdbdata"
 )
 
-func TestFixedEpochFixturesMatchCommitted(t *testing.T) {
+func TestMMDBFixturesMatchJSONSources(t *testing.T) {
 	dir := t.TempDir()
 	w, err := New(filepath.Join("..", "..", "source-data"), dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := w.WriteGeoIP2TestDB(); err != nil {
-		t.Fatal(err)
-	}
 
-	for _, name := range []string{
-		"GeoIP-Postals-Test.mmdb",
-		"GeoIP-Residential-Proxy-Test.mmdb",
-	} {
-		got := readFixture(t, dir, name)
-		want := readFixture(t, "..", "..", "test-data", name)
-		if !bytes.Equal(got, want) {
-			t.Errorf("%s differs from the committed file; regenerate with write-test-data", name)
-		}
+	for dbType, source := range mmdbSources() {
+		t.Run(dbType, func(t *testing.T) {
+			name := dbType + "-Test.mmdb"
+			want := readFixture(t, "..", "..", "test-data", name)
+
+			// Reuse the committed build time so the comparison is independent of the clock.
+			db, err := maxminddb.OpenBytes(want)
+			if err != nil {
+				t.Fatal(err)
+			}
+			epoch := db.Metadata.BuildTime().Unix()
+			if err := db.Close(); err != nil {
+				t.Fatal(err)
+			}
+
+			if err := w.writeMMDBFixture(dbType, source, epoch); err != nil {
+				t.Fatal(err)
+			}
+			got := readFixture(t, dir, name)
+			if !bytes.Equal(got, want) {
+				t.Errorf(
+					"%s is out of sync with %s. Run write-test-data to regenerate it.",
+					name,
+					source,
+				)
+			}
+		})
 	}
 }
 
