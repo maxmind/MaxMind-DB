@@ -13,10 +13,6 @@ import (
 	"github.com/oschwald/maxminddb-golang/v2/mmdbdata"
 )
 
-// TestFixedEpochFixturesMatchCommitted checks the mmdbwriter-generated
-// databases that have a fixed build epoch. The other test-data databases record
-// the build time. TestRawBadDataFixturesMatchCommitted checks the raw bad-data
-// databases.
 func TestFixedEpochFixturesMatchCommitted(t *testing.T) {
 	dir := t.TempDir()
 	w, err := New(filepath.Join("..", "..", "source-data"), dir)
@@ -26,18 +22,30 @@ func TestFixedEpochFixturesMatchCommitted(t *testing.T) {
 	if err := w.WriteGeoIP2TestDB(); err != nil {
 		t.Fatal(err)
 	}
-	if err := w.WriteBadDataDBs(dir); err != nil {
-		t.Fatal(err)
-	}
 
-	for name, committed := range map[string]string{
-		"GeoIP-Postals-Test.mmdb":              "test-data",
-		"GeoIP-Residential-Proxy-Test.mmdb":    "test-data",
-		"libmaxminddb-deep-nesting.mmdb":       "bad-data/libmaxminddb",
-		"libmaxminddb-deep-array-nesting.mmdb": "bad-data/libmaxminddb",
+	for _, name := range []string{
+		"GeoIP-Postals-Test.mmdb",
+		"GeoIP-Residential-Proxy-Test.mmdb",
 	} {
 		got := readFixture(t, dir, name)
-		want := readFixture(t, "..", "..", committed, name)
+		want := readFixture(t, "..", "..", "test-data", name)
+		if !bytes.Equal(got, want) {
+			t.Errorf("%s differs from the committed file; regenerate with write-test-data", name)
+		}
+	}
+}
+
+func TestDeepNestingFixturesMatchCommitted(t *testing.T) {
+	dir := t.TempDir()
+	for name, write := range map[string]func(string) error{
+		"libmaxminddb-deep-nesting.mmdb":       writeDeepNestingDB,
+		"libmaxminddb-deep-array-nesting.mmdb": writeDeepArrayNestingDB,
+	} {
+		if err := write(dir); err != nil {
+			t.Fatal(err)
+		}
+		got := readFixture(t, dir, name)
+		want := readFixture(t, "..", "..", "bad-data", "libmaxminddb", name)
 		if !bytes.Equal(got, want) {
 			t.Errorf("%s differs from the committed file; regenerate with write-test-data", name)
 		}
