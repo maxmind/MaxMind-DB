@@ -12,10 +12,9 @@ import (
 	"github.com/maxmind/mmdbwriter/v2/mmdbtype"
 )
 
-// WriteGeoIP2TestDB writes GeoIP2 test mmdb files.
-func (w *Writer) WriteGeoIP2TestDB() error {
-	// This is a map from database type to input file name.
-	dbTypes := map[string]string{
+// mmdbSources maps each database type to its JSON source file.
+func mmdbSources() map[string]string {
+	return map[string]string{
 		"GeoIP-Anonymous-Plus":     "GeoIP-Anonymous-Plus-Test.json",
 		"GeoIP-Postals":            "GeoIP-Postals-Test.json",
 		"GeoIP-Regions":            "GeoIP-Regions-Test.json",
@@ -38,62 +37,70 @@ func (w *Writer) WriteGeoIP2TestDB() error {
 		"GeoLite2-City":            "GeoLite2-City-Test.json",
 		"GeoLite2-Country":         "GeoLite2-Country-Test.json",
 	}
+}
 
-	for dbType, jsonFileName := range dbTypes {
-		languages := []string{"en"}
-		description := map[string]string{
-			"en": strings.ReplaceAll(dbType, "-", " ") +
-				" Test Database (fake GeoIP2 data, for example purposes only)",
+// WriteGeoIP2TestDB writes the MMDB fixtures built from JSON sources.
+func (w *Writer) WriteGeoIP2TestDB() error {
+	for dbType, jsonFileName := range mmdbSources() {
+		if err := w.writeMMDBFixture(dbType, jsonFileName, 0); err != nil {
+			return fmt.Errorf("writing %s: %w", dbType, err)
 		}
+	}
+	return nil
+}
 
-		if dbType == "GeoIP2-City" {
-			languages = append(languages, "zh")
-			description["zh"] = "小型数据库"
-		}
+func (w *Writer) writeMMDBFixture(dbType, jsonFileName string, buildEpoch int64) error {
+	languages := []string{"en"}
+	description := map[string]string{
+		"en": strings.ReplaceAll(dbType, "-", " ") +
+			" Test Database (fake GeoIP2 data, for example purposes only)",
+	}
 
-		buildEpoch := int64(0)
-		switch dbType {
-		case "GeoIP-Postals":
-			// 2026-12-25 00:00:00 UTC
-			buildEpoch = 1798156800
-		case "GeoIP-Residential-Proxy":
-			// 2026-05-15 13:20:00 UTC
-			buildEpoch = 1778851200
-		default:
-			// mmdbwriter uses the current time when the epoch is 0.
-		}
+	if dbType == "GeoIP2-City" {
+		languages = append(languages, "zh")
+		description["zh"] = "小型数据库"
+	}
 
-		dbWriter, err := mmdbwriter.New(
-			mmdbwriter.Options{
-				BuildEpoch:          buildEpoch,
-				DatabaseType:        dbType,
-				Description:         description,
-				DisableIPv4Aliasing: false,
-				IPVersion:           6,
-				Languages:           languages,
-				RecordSize:          28,
-			},
-		)
-		if err != nil {
-			return fmt.Errorf("creating mmdbwriter: %w", err)
-		}
+	switch dbType {
+	case "GeoIP-Postals":
+		// 2026-12-25 00:00:00 UTC
+		buildEpoch = 1798156800
+	case "GeoIP-Residential-Proxy":
+		// Downstream tests depend on this exact build time.
+		buildEpoch = 1778851200 // 2026-05-15 13:20:00 UTC
+	default:
+		// mmdbwriter uses the current time when the epoch is 0.
+	}
 
-		if dbType == "GeoIP2-Anonymous-IP" || dbType == "GeoIP-Anonymous-Plus" {
-			if err := populateAllNetworks(dbWriter); err != nil {
-				return fmt.Errorf("inserting all networks: %w", err)
-			}
-		}
+	dbWriter, err := mmdbwriter.New(
+		mmdbwriter.Options{
+			BuildEpoch:          buildEpoch,
+			DatabaseType:        dbType,
+			Description:         description,
+			DisableIPv4Aliasing: false,
+			IPVersion:           6,
+			Languages:           languages,
+			RecordSize:          28,
+		},
+	)
+	if err != nil {
+		return fmt.Errorf("creating mmdbwriter: %w", err)
+	}
 
-		if err := InsertJSON(dbWriter, filepath.Join(w.source, jsonFileName)); err != nil {
-			return fmt.Errorf("inserting json: %w", err)
-		}
-
-		dbFileName := dbType + "-Test.mmdb"
-		if err := w.write(dbWriter, dbFileName); err != nil {
-			return fmt.Errorf("writing database: %w", err)
+	if dbType == "GeoIP2-Anonymous-IP" || dbType == "GeoIP-Anonymous-Plus" {
+		if err := populateAllNetworks(dbWriter); err != nil {
+			return fmt.Errorf("inserting all networks: %w", err)
 		}
 	}
 
+	if err := InsertJSON(dbWriter, filepath.Join(w.source, jsonFileName)); err != nil {
+		return fmt.Errorf("inserting json: %w", err)
+	}
+
+	dbFileName := dbType + "-Test.mmdb"
+	if err := w.write(dbWriter, dbFileName); err != nil {
+		return fmt.Errorf("writing database: %w", err)
+	}
 	return nil
 }
 
