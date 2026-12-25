@@ -61,15 +61,9 @@ func (w *Writer) writeMMDBFixture(dbType, jsonFileName string, buildEpoch int64)
 		description["zh"] = "小型数据库"
 	}
 
-	switch dbType {
-	case "GeoIP-Postals":
-		// 2026-12-25 00:00:00 UTC
-		buildEpoch = 1798156800
-	case "GeoIP-Residential-Proxy":
+	if dbType == "GeoIP-Residential-Proxy" {
 		// Downstream tests depend on this exact build time.
 		buildEpoch = 1778851200 // 2026-05-15 13:20:00 UTC
-	default:
-		// mmdbwriter uses the current time when the epoch is 0.
 	}
 
 	dbWriter, err := mmdbwriter.New(
