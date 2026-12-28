@@ -13,39 +13,54 @@ import (
 	"github.com/oschwald/maxminddb-golang/v2/mmdbdata"
 )
 
-// TestFixedEpochFixturesMatchCommitted checks the mmdbwriter-generated
-// databases that have a fixed build epoch. The other test-data databases record
-// the build time. TestRawBadDataFixturesMatchCommitted checks the raw bad-data
-// databases.
-func TestFixedEpochFixturesMatchCommitted(t *testing.T) {
+func TestMMDBFixturesMatchJSONSources(t *testing.T) {
 	dir := t.TempDir()
 	w, err := New(filepath.Join("..", "..", "source-data"), dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := w.WriteGeoIP2TestDB(); err != nil {
-		t.Fatal(err)
-	}
-	if err := w.WriteBadDataDBs(dir); err != nil {
-		t.Fatal(err)
-	}
 
-	for name, committed := range map[string]string{
-		"GeoIP-Postals-Test.mmdb":              "test-data",
-		"GeoIP-Residential-Proxy-Test.mmdb":    "test-data",
-		"libmaxminddb-deep-nesting.mmdb":       "bad-data/libmaxminddb",
-		"libmaxminddb-deep-array-nesting.mmdb": "bad-data/libmaxminddb",
+	for dbType, source := range mmdbSources() {
+		t.Run(dbType, func(t *testing.T) {
+			name := dbType + "-Test.mmdb"
+			want := readFixture(t, "..", "..", "test-data", name)
+
+			// Reuse the committed build time so the comparison is independent of the clock.
+			db, err := maxminddb.OpenBytes(want)
+			if err != nil {
+				t.Fatal(err)
+			}
+			epoch := db.Metadata.BuildTime().Unix()
+			if err := db.Close(); err != nil {
+				t.Fatal(err)
+			}
+
+			if err := w.writeMMDBFixture(dbType, source, epoch); err != nil {
+				t.Fatal(err)
+			}
+			got := readFixture(t, dir, name)
+			if !bytes.Equal(got, want) {
+				t.Errorf(
+					"%s is out of sync with %s. Run write-test-data to regenerate it.",
+					name,
+					source,
+				)
+			}
+		})
+	}
+}
+
+func TestDeepNestingFixturesMatchCommitted(t *testing.T) {
+	dir := t.TempDir()
+	for name, write := range map[string]func(string) error{
+		"libmaxminddb-deep-nesting.mmdb":       writeDeepNestingDB,
+		"libmaxminddb-deep-array-nesting.mmdb": writeDeepArrayNestingDB,
 	} {
-		//nolint:gosec // name comes from the fixed cases map, not user input.
-		got, err := os.ReadFile(filepath.Join(dir, name))
-		if err != nil {
+		if err := write(dir); err != nil {
 			t.Fatal(err)
 		}
-		//nolint:gosec // name comes from the fixed cases map, not user input.
-		want, err := os.ReadFile(filepath.Join("..", "..", committed, name))
-		if err != nil {
-			t.Fatal(err)
-		}
+		got := readFixture(t, dir, name)
+		want := readFixture(t, "..", "..", "bad-data", "libmaxminddb", name)
 		if !bytes.Equal(got, want) {
 			t.Errorf("%s differs from the committed file; regenerate with write-test-data", name)
 		}
@@ -54,15 +69,21 @@ func TestFixedEpochFixturesMatchCommitted(t *testing.T) {
 
 func TestRawBadDataFixturesMatchCommitted(t *testing.T) {
 	for name, got := range rawBadDataFixtures() {
-		//nolint:gosec // name comes from the fixed fixtures map, not user input.
-		want, err := os.ReadFile(filepath.Join("..", "..", "bad-data", "libmaxminddb", name))
-		if err != nil {
-			t.Fatal(err)
-		}
+		want := readFixture(t, "..", "..", "bad-data", "libmaxminddb", name)
 		if !bytes.Equal(got, want) {
 			t.Errorf("%s differs from the committed file; regenerate with write-test-data", name)
 		}
 	}
+}
+
+func readFixture(t *testing.T, path ...string) []byte {
+	t.Helper()
+	//nolint:gosec // The paths come from the fixture lists.
+	data, err := os.ReadFile(filepath.Join(path...))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
 }
 
 // TestRepeatedKeyFixturesRepeatKeys checks that each repeated-key fixture
